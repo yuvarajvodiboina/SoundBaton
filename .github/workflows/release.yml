@@ -1,0 +1,64 @@
+name: Release
+
+# Push a tag like v2.6.1 to build both apps, sign the update manifest and publish a release.
+# Needs the repository secret RELEASE_SIGNING_KEY (private key from tools/release-sign.swift keygen).
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Build
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          dotnet publish windows/SoundBaton.csproj -c Release -r win-x64 --self-contained false \
+            -p:PublishSingleFile=true -p:Version="$VERSION" \
+            -p:UpdateFeed="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/" -o out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: out/SoundBaton.exe
+
+  mac:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}" BUILD="${GITHUB_RUN_NUMBER}" ALLOW_ADHOC=1 \
+          UPDATE_FEED="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/" ./mac/build.sh
+          ditto -c -k --keepParent dist/mac/SoundBaton.app SoundBaton-mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: SoundBaton-mac.zip
+
+  publish:
+    needs: [windows, mac]
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - name: Sign the update manifest
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: tools/make-manifest.sh "${GITHUB_REF_NAME#v}" release
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --title "SoundBaton ${GITHUB_REF_NAME#v}" --generate-notes \
+            release/SoundBaton.exe release/SoundBaton-mac.zip release/latest.json release/latest.json.sig
