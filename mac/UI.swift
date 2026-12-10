@@ -38,6 +38,10 @@ final class Model: ObservableObject {
     var onIgnoreApps: ([String]) -> Void = { _ in }
     @Published var switchNotices = true            // small notification when the AirPods switch
     var onSwitchNotices: (Bool) -> Void = { _ in }
+    @Published var updateStatus = ""
+    @Published var autoUpdate = true
+    var onAutoUpdate: (Bool) -> Void = { _ in }
+    var onCheckUpdates: () -> Void = {}
     @Published var idleRelease = false
     var onIdleRelease: (Bool) -> Void = { _ in }
     @Published var lowBatteryAlert = true
@@ -653,6 +657,20 @@ struct AboutPage: View {
                     }
                 }
                 .padding(.vertical, 6)
+            }
+            Section {
+                Toggle(isOn: Binding(get: { model.autoUpdate }, set: model.onAutoUpdate)) {
+                    Text("Install updates automatically")
+                    Text("Only releases signed by SoundBaton. It waits until you're not listening.")
+                }
+                LabeledContent {
+                    Button("Check Now", action: model.onCheckUpdates)
+                } label: {
+                    Text("Updates")
+                    Text(model.updateStatus)
+                }
+            } header: {
+                Text("Updates")
             }
             Section {
                 Toggle("Open at login", isOn: Binding(get: { model.openAtLogin }, set: model.onOpenAtLogin))
