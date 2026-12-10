@@ -6,8 +6,6 @@ your iPhone and Mac.
 **Rule:** whichever computer starts playing sound last gets the AirPods. It never takes them while
 the other computer is playing on them; it offers a one-click switch instead.
 
-![SoundBaton on the Mac](design/mac-overview.png)
-
 ## Features
 
 - **Automatic switching** between Mac and PC, plus **Send to Mac / Send to PC** and a shortcut
