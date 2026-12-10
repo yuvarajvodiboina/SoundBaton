@@ -1,0 +1,17 @@
+# Build output
+dist/
+windows/bin/
+windows/obj/
+*.zip
+
+# Local signing material (never commit)
+*.keychain-db
+*.p12
+signing-password
+release-signing-key*
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
+*.swp
