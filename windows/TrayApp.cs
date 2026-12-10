@@ -214,7 +214,7 @@ internal sealed class HotkeyWindow : NativeWindow, IDisposable
 
 internal static class Icons
 {
-    /// <summary>The app icon at the tray's size (from the multi-size .ico). Falls back to a drawn one.</summary>
+    /// <summary>The app icon at the tray's size (from the multi-size .ico, made from the SoundBaton logo).</summary>
     public static Icon Make(bool connected)
     {
         if (Art.IcoBytes != null)
@@ -222,24 +222,6 @@ internal static class Icons
             try { return new Icon(new MemoryStream(Art.IcoBytes), SystemInformation.SmallIconSize); }
             catch (Exception ex) { Log.Write($"tray icon: {ex.Message}"); }
         }
-        using var bmp = new Bitmap(32, 32);
-        using (var g = Graphics.FromImage(bmp))
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(Color.Transparent);
-            using var bg = new SolidBrush(connected ? Color.FromArgb(10, 132, 255) : Color.FromArgb(90, 90, 96));
-            g.FillEllipse(bg, 0, 0, 31, 31);
-            using var white = new SolidBrush(Color.White);
-            // left bud: head + stem
-            g.FillEllipse(white, 6, 7, 9, 9);
-            g.FillRectangle(white, 11, 12, 3, 13);
-            // right bud
-            g.FillEllipse(white, 17, 7, 9, 9);
-            g.FillRectangle(white, 18, 12, 3, 13);
-        }
-        var h = bmp.GetHicon();
-        var icon = (Icon)Icon.FromHandle(h).Clone();
-        Native.DestroyIcon(h);
-        return icon;
+        return (Icon)SystemIcons.Application.Clone();
     }
 }
