@@ -321,6 +321,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
     private var lastFailNotice = Date.distantPast
     private var lowWarned: [String: Bool] = [:]
+    private var updater: Updater?
     private var lastBatteryCheck = Date.distantPast
 
     /// Notice when an AirPod drops to 10% (once, until it's charged back above 20%).
@@ -518,6 +519,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             if v != self.linkVia { self.linkVia = v; Log.write("PC link: connect over \(v) (set on PC)") }
         }
         model.ignoredApps = Audio.ignoredApps
+        updater = Updater(busy: { [weak self] in
+            guard let self, let d = self.device() else { return false }
+            return d.isConnected() && Date().timeIntervalSince(self.lastPlaying) < 120
+        })
+        updater?.onStatus = { [weak self] s in if !s.isEmpty { self?.model.updateStatus = s } }
+        updater?.onNotice = { [weak self] s in self?.notice(s) }
+        model.autoUpdate = updater?.auto ?? true
+        model.onAutoUpdate = { [weak self] v in self?.updater?.auto = v; self?.model.autoUpdate = v }
+        model.onCheckUpdates = { [weak self] in self?.updater?.check(manual: true) }
+        model.updateStatus = Updater.enabled ? "SoundBaton checks for new versions every few hours." : "Updates are off in this build."
         model.switchNotices = switchNotices
         model.idleRelease = idleReleaseMinutes > 0
         model.onIdleRelease = { [weak self] v in self?.idleReleaseMinutes = v ? 5 : 0 }
