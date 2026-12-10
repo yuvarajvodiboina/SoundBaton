@@ -1,13 +1,14 @@
-// Secure link to SoundBaton on the Windows PC.
+// Secure link to SoundBaton on the Windows PC, over Wi-Fi (TCP) or Bluetooth LE (see LinkBLE.swift).
 //
 // Discovery: the PC broadcasts "SOUNDBATON-DISCOVER2 <pcId>" on UDP 47820; this Mac answers
 //            "SOUNDBATON-MAC2 47821 <macId> <base64 name>".
 // Pairing (once per PC): "PAIR pcId name pcPub" -> "PAIRKEY macId macPub" (P-256 ECDH). Both screens
-//            show the same 6-digit code; you click Link here -> "PAIROK proof". Key kept in the Keychain.
+//            show the same 6-digit code; you click Link here -> "PAIROK proof". The key is kept in a private file (LinkKeys).
 // Every connection: "HELLO2 pcId nonceP" -> "CHALLENGE macId nonceM proofMac" -> "PROVE proofPc".
 // After that every line is "M <seq> <hmac> <payload>", so nobody else on the network can send
 // commands or replay old ones. Payloads: CALL-START, CALL-END, PING/PONG, HANDOFF yes|no, WANT,
-// LOCK v ms, STATE has L R C, UNPAIR.
+// TAKE, LOCK v ms, STATE has L R C playing, VIA auto|wifi|bluetooth ms, UNPAIR.
+// Unknown payloads are ignored, so an older app on the other side keeps working.
 
 import Foundation
 import Network

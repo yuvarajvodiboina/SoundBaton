@@ -14,7 +14,7 @@ internal sealed record FoundMac(string Id, string Name, IPEndPoint? EndPoint, ul
 internal sealed record PeerState(bool HasAirPods, int Left, int Right, int Case, DateTime At, bool Playing = false);
 
 /// <summary>
-/// Secure link to SoundBaton on the Mac, over Wi-Fi (TCP) or Bluetooth LE (BleStream), as the user chooses. The PC only makes OUTGOING connections, so no
+/// Secure link to SoundBaton on the Mac, over Wi-Fi (TCP) or Bluetooth LE (BleStream); "Automatic" tries Bluetooth first. The PC only makes OUTGOING connections, so no
 /// Windows Firewall rule is needed.
 ///   Discovery: UDP broadcast "SOUNDBATON-DISCOVER2 pcId" on 47820; Macs answer
 ///              "SOUNDBATON-MAC2 tcpPort macId base64name".
@@ -22,7 +22,9 @@ internal sealed record PeerState(bool HasAirPods, int Left, int Right, int Case,
 ///              you approve on the Mac → "PAIROK proof".
 ///   Every connection: "HELLO2 pcId nonceP" → "CHALLENGE macId nonceM proofMac" → "PROVE proofPc".
 ///   Then every line is "M seq hmac payload"; payloads: CALL-START, CALL-END, PING/PONG,
-///   HANDOFF yes|no, WANT, LOCK v ms, STATE has L R C, UNPAIR.
+///   HANDOFF yes|no, WANT, TAKE, LOCK v ms, STATE has L R C playing, VIA auto|wifi|bluetooth ms, UNPAIR.
+///   Unknown payloads are ignored, so an older app on the other side keeps working.
+///   Lines are capped at 16 KB (ReadLineMax).
 /// </summary>
 internal sealed class MacLink : IDisposable
 {
