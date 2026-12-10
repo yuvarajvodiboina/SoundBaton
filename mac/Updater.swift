@@ -125,12 +125,15 @@ final class Updater: @unchecked Sendable {   // state is only touched on the mai
             status("Can't replace SoundBaton in \(target.deletingLastPathComponent().path). Download the new version from the releases page.")
             return
         }
+        // Paths go in as arguments ($1..$3), never pasted into the script, so no folder name can
+        // change what the script does.
         let script = """
-        while kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null; do sleep 0.3; done
-        /usr/bin/rsync -a --delete "\(newApp.path)/" "\(target.path)/" && /usr/bin/xattr -dr com.apple.quarantine "\(target.path)" 2>/dev/null
-        /usr/bin/open "\(target.path)"
+        while kill -0 "$1" 2>/dev/null; do sleep 0.3; done
+        /usr/bin/rsync -a --delete "$2/" "$3/" && /usr/bin/xattr -dr com.apple.quarantine "$3" 2>/dev/null
+        /usr/bin/open "$3"
         """
-        let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/bash"); p.arguments = ["-c", script]
+        let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/bash")
+        p.arguments = ["-c", script, "soundbaton-update", String(ProcessInfo.processInfo.processIdentifier), newApp.path, target.path]
         try p.run()
         Log.write("update: installing, SoundBaton restarts in a moment")
         NSApp.terminate(nil)
