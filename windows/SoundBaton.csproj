@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- 19041 = Windows 10 2004; needed for the WinRT Bluetooth LE APIs. Runs on Windows 10 1809+ and Windows 11. -->
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>SoundBaton</AssemblyName>
+    <RootNamespace>SoundBaton</RootNamespace>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <Version>2.5.0</Version>
+    <ApplicationIcon>Assets\SoundBaton.ico</ApplicationIcon>
+    <Product>SoundBaton</Product>
+    <Company>CodeHorizon</Company>
+    <Authors>CodeHorizon</Authors>
+    <Copyright>© 2026 CodeHorizon</Copyright>
+    <Description>AirPods companion for Windows: battery, auto-switching, iPhone call handoff.</Description>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- WPF and WinForms share type names; WinForms files import their namespaces explicitly. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Using Include="System.IO" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\earbuds.png" LogicalName="SoundBaton.earbuds.png" />
+    <EmbeddedResource Include="Assets\icon.png" LogicalName="SoundBaton.icon.png" />
+    <EmbeddedResource Include="Assets\SoundBaton.ico" LogicalName="SoundBaton.app.ico" />
+  </ItemGroup>
+
+</Project>
