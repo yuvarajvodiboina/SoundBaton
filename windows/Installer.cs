@@ -1,0 +1,179 @@
+using System.Diagnostics;
+
+namespace SoundBaton;
+
+/// <summary>
+/// Per-user install, no admin needed: SoundBaton copies itself to %LOCALAPPDATA%\Programs\SoundBaton,
+/// adds a Start menu shortcut, and always runs from there. Running a newer SoundBaton.exe from anywhere
+/// (e.g. a fresh download) updates the installed copy and restarts it, so "Start with Windows" and the
+/// shortcut never point at an old folder.
+/// </summary>
+internal static class Installer
+{
+    public static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "SoundBaton");
+    public static string ExePath => Path.Combine(Dir, "SoundBaton.exe");
+    private static string Shortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "SoundBaton.lnk");
+
+    public const string MutexName = "SoundBaton.SingleInstance";
+    public const string QuitEventName = "SoundBaton.Quit";
+    public const string ShowEventName = "SoundBaton.Show";
+
+    public static bool IsInstalledCopy =>
+        string.Equals(Path.GetFullPath(Environment.ProcessPath ?? ""), Path.GetFullPath(ExePath), StringComparison.OrdinalIgnoreCase);
+
+    private static Version? FileVersion(string path)
+    {
+        try { return Version.TryParse(FileVersionInfo.GetVersionInfo(path).FileVersion, out var v) ? v : null; }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// Run first thing at startup. If this exe isn't the installed copy: install/update it and start
+    /// the installed copy instead. Returns true if this process should exit.
+    /// </summary>
+    public static bool HandOff(string[] args)
+    {
+        if (IsInstalledCopy || Environment.ProcessPath == null) return false;
+        try
+        {
+            var mine = typeof(Installer).Assembly.GetName().Version;
+            var installed = File.Exists(ExePath) ? FileVersion(ExePath) : null;
+            if (installed == null || (mine != null && mine > installed))
+            {
+                QuitRunningCopy();
+                Directory.CreateDirectory(Dir);
+                for (int i = 0; ; i++)
+                {
+                    try { File.Copy(Environment.ProcessPath, ExePath, true); break; }
+                    catch (IOException) when (i < 20) { Thread.Sleep(500); }
+                }
+                CreateShortcut();
+                Interop.Native.RefreshShellIcons();   // new version may have a new icon
+                if (Settings.StartWithWindows) Settings.StartWithWindows = true;   // re-point at the installed copy
+                Log.Write($"installed SoundBaton {mine} to {Dir}");
+            }
+            Process.Start(new ProcessStartInfo(ExePath, string.Join(' ', args)) { UseShellExecute = false, WorkingDirectory = Dir });
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"install failed ({ex.Message}); running from {Environment.ProcessPath}");
+            return false;
+        }
+    }
+
+    /// <summary>Asks a running SoundBaton to quit and waits until it has.</summary>
+    public static void QuitRunningCopy()
+    {
+        try
+        {
+            if (EventWaitHandle.TryOpenExisting(QuitEventName, out var quit)) { using (quit) quit.Set(); }
+            using var m = new Mutex(false, MutexName);
+            try { if (m.WaitOne(TimeSpan.FromSeconds(10))) m.ReleaseMutex(); }
+            catch (AbandonedMutexException) { }
+        }
+        catch (Exception ex) { Log.Write($"quit running copy: {ex.Message}"); }
+    }
+
+    private static void CreateShortcut()
+    {
+        try
+        {
+            var t = Type.GetTypeFromProgID("WScript.Shell");
+            if (t == null) return;
+            dynamic shell = Activator.CreateInstance(t)!;
+            dynamic lnk = shell.CreateShortcut(Shortcut);
+            lnk.TargetPath = ExePath;
+            lnk.WorkingDirectory = Dir;
+            lnk.Description = "SoundBaton: AirPods switching between this PC and your Mac";
+            lnk.Save();
+        }
+        catch (Exception ex) { Log.Write($"shortcut: {ex.Message}"); }
+    }
+
+    /// <summary>
+    /// "Save diagnostics": a zip on the Desktop with the log, the settings (link keys removed) and
+    /// basic system info, to attach to a bug report. Returns the zip's path.
+    /// </summary>
+    public static string SaveDiagnostics()
+    {
+        var stamp = DateTime.Now.ToString("yyyy-MM-dd-HHmm");
+        var zip = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), $"SoundBaton-diagnostics-{stamp}.zip");
+        var tmp = Path.Combine(Path.GetTempPath(), $"SoundBaton-diag-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tmp);
+        try
+        {
+            void Copy(string src, string name) { try { if (File.Exists(src)) File.Copy(src, Path.Combine(tmp, name), true); } catch { } }
+            Copy(Log.FilePath, "SoundBaton.log");
+            Copy(Log.FilePath + ".1", "SoundBaton.old.log");
+            try
+            {
+                var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Settings.FilePath))!.AsObject();
+                foreach (var secret in new[] { "MacKey", "UnpairKey" }) if (json.ContainsKey(secret)) json[secret] = "(removed)";
+                File.WriteAllText(Path.Combine(tmp, "settings.json"), json.ToJsonString(new() { WriteIndented = true }));
+            }
+            catch { }
+            var v = typeof(Installer).Assembly.GetName().Version;
+            File.WriteAllText(Path.Combine(tmp, "system.txt"),
+                $"SoundBaton {v}\r\nWindows {Environment.OSVersion.Version}\r\n.NET {Environment.Version}\r\nInstalled copy: {IsInstalledCopy}\r\nStart with Windows: {Settings.StartWithWindows}\r\n");
+            if (File.Exists(zip)) File.Delete(zip);
+            System.IO.Compression.ZipFile.CreateFromDirectory(tmp, zip);
+            Log.Write($"diagnostics saved to {zip}");
+            return zip;
+        }
+        finally { try { Directory.Delete(tmp, true); } catch { } }
+    }
+
+    private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\SoundBaton";
+
+    /// <summary>Lists SoundBaton in Settings › Apps (per user, no admin), with the current version.</summary>
+    public static void RegisterInApps()
+    {
+        if (!IsInstalledCopy) return;
+        try
+        {
+            using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(UninstallKey);
+            var v = typeof(Installer).Assembly.GetName().Version;
+            k.SetValue("DisplayName", "SoundBaton");
+            k.SetValue("DisplayVersion", v == null ? "" : $"{v.Major}.{v.Minor}.{v.Build}");
+            k.SetValue("Publisher", "CodeHorizon");
+            k.SetValue("DisplayIcon", ExePath);
+            k.SetValue("InstallLocation", Dir);
+            k.SetValue("UninstallString", $"\"{ExePath}\" --uninstall");
+            k.SetValue("QuietUninstallString", $"\"{ExePath}\" --uninstall --quiet");
+            k.SetValue("NoModify", 1, Microsoft.Win32.RegistryValueKind.DWord);
+            k.SetValue("NoRepair", 1, Microsoft.Win32.RegistryValueKind.DWord);
+            try { k.SetValue("EstimatedSize", (int)(new FileInfo(ExePath).Length / 1024), Microsoft.Win32.RegistryValueKind.DWord); } catch { }
+        }
+        catch (Exception ex) { Log.Write($"apps list entry: {ex.Message}"); }
+    }
+
+    /// <summary>"SoundBaton.exe --uninstall" (from Settings › Apps): ask, close the running copy, remove everything.</summary>
+    public static int UninstallFromCommandLine(bool quiet)
+    {
+        if (!quiet && System.Windows.Forms.MessageBox.Show(
+                "Remove SoundBaton from this PC?\n\nYour AirPods stay paired with Windows. To stop your Mac listing this PC, unlink it in SoundBaton on the Mac.",
+                "Uninstall SoundBaton", System.Windows.Forms.MessageBoxButtons.OKCancel, System.Windows.Forms.MessageBoxIcon.Question)
+            != System.Windows.Forms.DialogResult.OK) return 1;
+        QuitRunningCopy();
+        Uninstall(() => { });
+        return 0;
+    }
+
+    /// <summary>Removes the startup entry, shortcut and installed files, then quits.</summary>
+    public static void Uninstall(Action quit)
+    {
+        try
+        {
+            Settings.StartWithWindows = false;
+            try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false); } catch { }
+            if (File.Exists(Shortcut)) File.Delete(Shortcut);
+            // The running exe can't delete itself: a short-lived cmd does it once we've exited.
+            Process.Start(new ProcessStartInfo("cmd.exe", $"/c timeout /t 3 /nobreak >nul & rmdir /s /q \"{Dir}\"")
+            { CreateNoWindow = true, UseShellExecute = false });
+            Log.Write("uninstalled");
+        }
+        catch (Exception ex) { Log.Write($"uninstall: {ex.Message}"); }
+        quit();
+    }
+}
