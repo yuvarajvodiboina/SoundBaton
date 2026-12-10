@@ -795,6 +795,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             model.left = nil; model.right = nil; model.caseLevel = nil; model.single = nil
         }
         model.location = model.connected ? "mac" : (peerState?.hasAirPods == true && !link.peers.isEmpty) ? "pc" : "none"
+        if Self.screenshotMode { applyScreenshotMode() }
+    }
+
+    /// SOUNDBATON_SCREENSHOTS=1: the window shows sample names and battery instead of your own
+    /// (for documentation screenshots). Display only: switching itself is unaffected.
+    static let screenshotMode = ProcessInfo.processInfo.environment["SOUNDBATON_SCREENSHOTS"] == "1"
+    private func applyScreenshotMode() {
+        model.name = "AirPods Pro"
+        model.devices = [HeadphoneItem(id: "sample", name: "AirPods Pro")]
+        model.selected = "sample"
+        model.paired = true
+        model.connected = true
+        model.location = "mac"
+        model.left = 92; model.right = 88; model.caseLevel = 64; model.single = nil
+        model.batteryFromPC = false
+        model.pcs = [LinkedPC(id: "sample", name: "Windows PC", online: true)]
+        model.pcVia = "Bluetooth"
+        model.macName = "MacBook Pro"
+        model.lastTrigger = ""
+        model.linkVia = "auto"
+        model.openAtLogin = true
+        model.updateStatus = "SoundBaton checks for new versions every few hours."
     }
 
     private func tick() {
