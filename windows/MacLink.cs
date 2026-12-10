@@ -313,8 +313,12 @@ internal sealed class MacLink : IDisposable
         while (first.Length == 0 || first == "BYE" || first.StartsWith("M "));
         if (first == "UNPAIRED")
         {
-            ForgetLocal();
-            SetStatus("Your Mac no longer knows this PC. Link it again.", false);
+            // This answer isn't signed (the Mac no longer has a key to sign it with), so anything on the
+            // network could send it. Keep the key: a fake "Mac" can't unlink this PC. If the Mac really
+            // forgot us, the user unlinks here and links again, which replaces the key.
+            Log.Write("Mac link: the Mac says it doesn't know this PC");
+            SetStatus($"{MacName} doesn't recognise this PC. If you unlinked it there, choose Unlink here, then link again.", false);
+            Wait(30);
             return;
         }
         var c = first.Split(' ');
