@@ -1,0 +1,11 @@
+# Contributing
+
+Thanks for helping. A few notes:
+
+- **Bugs:** open an issue and attach the zip from **Save diagnostics** (both computers if the
+  problem involves the link). Say what you did, what you expected and what happened.
+- **Code:** keep the Mac and Windows apps in step. The link protocol is shared (see the comments
+  at the top of `mac/Link.swift` and `windows/MacLink.cs`); a new message has to be ignored safely
+  by the older version on the other side.
+- **Builds:** see the README. CI builds both apps for every pull request.
+- **Style:** match the code around you. Comments explain why, not what.
