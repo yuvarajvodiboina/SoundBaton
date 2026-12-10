@@ -52,6 +52,10 @@ internal sealed class Settings
     public DateTime MacLastSeen { get; set; }
     /// <summary>Notice when an AirPod or the case gets low (10%).</summary>
     public bool LowBatteryAlert { get; set; } = true;
+    /// <summary>Download and install new versions by itself (signed releases only).</summary>
+    public bool AutoUpdate { get; set; } = true;
+    /// <summary>Version that last ran, to say "updated to X" once.</summary>
+    public string LastVersion { get; set; } = "";
     /// <summary>Small notices when the AirPods switch (or can't).</summary>
     public bool SwitchNotices { get; set; } = true;
     public long LinkViaTime { get; set; }
