@@ -1,61 +1,82 @@
 # SoundBaton
 
-AirPods companion for Windows + Mac: **automatic switching between your Mac and your Windows PC**, plus
-battery levels, ear detection and one-key connect on Windows.
+Share one pair of AirPods between your Mac and your Windows PC, the way they already move between
+your iPhone and Mac.
 
-Rule both apps follow: **whichever computer starts playing sound last gets the AirPods.**
+**Rule:** whichever computer starts playing sound last gets the AirPods. It never takes them while
+the other computer is playing on them; it offers a one-click switch instead.
 
-## Windows (`dist/windows/SoundBaton.exe`)
+![SoundBaton on the Mac](design/mac-overview.png)
 
-Single file, no install, no .NET needed. Windows 10 (1809+) or 11, x64.
+## Features
 
-1. Pair the AirPods with the PC once (Settings → Bluetooth & devices → Add device).
-2. Run `SoundBaton.exe`. An earbuds icon appears in the tray (blue = connected to this PC).
-3. Right-click the icon → **Start with Windows**.
+- **Automatic switching** between Mac and PC, plus **Send to Mac / Send to PC** and a shortcut
+  (⌃⌥A on the Mac, Ctrl+Alt+A on Windows).
+- **Keep AirPods on** one computer (a lock that both apps share).
+- **iPhone calls:** when your iPhone rings, the AirPods go to it and come back afterwards.
+- **Battery** for left, right and case, on both computers; low-battery notices.
+- **Pauses** what was playing when the AirPods move away, so nothing blasts from the speakers.
+- **Ignored apps:** emulators and virtual machines never trigger a switch; add your own.
+- Your **own headset** (USB or wired) is left alone, never taken over or muted.
+- The two computers talk over **Bluetooth or Wi-Fi** (Automatic picks whichever works).
+- **Signed self-updates** from this repository's releases.
 
-Features
-- **Auto-switch**: when the PC plays sound for ~1 s, it connects the AirPods and makes them the default output.
-- **Pause when AirPods leave**: if they switch to your Mac/iPhone mid-song, the PC pauses instead of blasting from speakers.
-- **Battery card** (left / right / case, charging) when you open the case near the PC, or left-click the tray icon.
-- **Ear detection**: take one out → pause; put it back → resume.
-- **Ctrl+Alt+A** connects / disconnects.
-- Optional: release the AirPods after 5 minutes of silence.
+## Install
 
-Settings: `%APPDATA%\SoundBaton\settings.json` · log: `%APPDATA%\SoundBaton\log.txt`
+Download the latest release:
 
-Test commands (results also go to `%APPDATA%\SoundBaton\diag.txt`):
-```
-SoundBaton.exe --diag          # Bluetooth audio devices, default output, sound level
-SoundBaton.exe --ble 15        # listen 15 s for AirPods battery/in-ear broadcasts
-SoundBaton.exe --connect
-SoundBaton.exe --disconnect
-```
+| | File | Needs |
+|---|---|---|
+| Windows | `SoundBaton.exe` | Windows 10 (1809) or 11, x64, [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) |
+| Mac | `SoundBaton-mac.zip` | macOS 26 or later |
 
-Build from source: `cd windows && dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o ../dist/windows`
+**Windows:** run `SoundBaton.exe`. It installs itself for your user (no admin), adds a Start menu
+entry, and shows up in Settings › Apps for uninstalling. If SmartScreen says "Windows protected
+your PC", choose **More info › Run anyway** (the release isn't code-signed yet).
 
-## Mac (`dist/mac/SoundBaton.app`)
+**Mac:** unzip and move SoundBaton to Applications. The first time, macOS may refuse to open it
+because it isn't notarized: open it once, then go to **System Settings › Privacy & Security** and
+choose **Open Anyway**.
 
-Menu bar app. Apple's own switching already handles iPhone ↔ Mac; this adds **PC → Mac**: when the Mac
-starts playing sound and the AirPods aren't connected to it, it pulls them back.
-
-1. Move `SoundBaton.app` to Applications and open it (allow Bluetooth when asked).
-2. Menu bar earbuds icon → **Open at Login**.
-3. Recommended: System Settings → your AirPods → *Connect to This Mac* → **When Last Connected to This Mac**,
-   so Apple's switching doesn't fight SoundBaton.
-
-Build from source: `cd mac && ./build.sh` · log: `~/Library/Logs/SoundBaton.log`
+Then follow the setup on both computers: pair the AirPods with each one, and link the PC to the Mac
+by confirming the same 6-digit code on both screens.
 
 ## How it works
 
-- **Connecting on Windows**: asks the Bluetooth audio driver for a "one-shot reconnect" through the Kernel
-  Streaming property `KSPROPSETID_BtAudio` — the same request the Sound settings *Connect* button makes.
-- **Battery / in-ear**: AirPods broadcast a Bluetooth LE "proximity pairing" message (Apple company ID 0x004C,
-  type 0x07) with battery nibbles, charging flags and in-ear bits; the format is publicly documented by
-  reverse-engineering projects (OpenPods, AirPodsDesktop). SoundBaton decodes it with its own code.
-- **"Is this computer playing?"**: Windows reads the output peak meter (real sound, not just an open stream);
-  Mac reads Core Audio's "device is running" flag.
+- **Mac:** a menu bar app (Swift, SwiftUI, IOBluetooth, CoreAudio). It watches which apps play
+  sound and connects the AirPods when this Mac starts playing.
+- **Windows:** a tray app (.NET 8, WPF). It measures each app's audio level, connects the AirPods
+  through the Windows Bluetooth audio stack and reads their battery from Bluetooth LE broadcasts.
+- **The link:** the PC connects to the Mac over Bluetooth LE (GATT) or the local network (UDP
+  discovery on 47820, TCP 47821). Linking uses a 6-digit code; every message after that is signed
+  with the shared key. See [SECURITY.md](SECURITY.md).
 
-## Limits
-- Switching takes ~2–5 s (Bluetooth reconnect time), not Apple's ~1 s.
-- The PC can't see what your iPhone is doing; it only reacts to its own sound.
-- AirPods must be out of the case (or the lid open) to connect.
+## Build from source
+
+```bash
+# Windows (works on Windows, or on a Mac with the .NET 8 SDK)
+dotnet publish windows/SoundBaton.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o dist/windows
+
+# Mac (Xcode 26 command line tools)
+ALLOW_ADHOC=1 ./mac/build.sh        # output: dist/mac/SoundBaton.app
+```
+
+Local builds don't update themselves. Releases are built by GitHub Actions; see
+[docs/RELEASING.md](docs/RELEASING.md).
+
+## Files
+
+| | Settings | Log |
+|---|---|---|
+| Windows | `%APPDATA%\SoundBaton\settings.json` | `%APPDATA%\SoundBaton\log.txt` |
+| Mac | `defaults read local.soundbaton.mac` | `~/Library/Logs/SoundBaton.log` |
+
+Both apps have **Save diagnostics** (Help on Windows, About on the Mac): a zip with the log and
+settings, link keys removed, to attach to an issue.
+
+## License
+
+[MIT](LICENSE) © 2026 CodeHorizon
+
+AirPods, Mac and macOS are trademarks of Apple Inc. Windows is a trademark of Microsoft
+Corporation. SoundBaton is an independent project, not affiliated with or endorsed by either.
