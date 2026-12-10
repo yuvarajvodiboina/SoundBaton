@@ -389,7 +389,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var lostAt = Date.distantPast       // when the AirPods last left this Mac
     private var playingWhenLost = false
     private let link = PCLink()
-    private var nearby: NearbyProbe?
     private var callActive = false
     private var callOrigin: String?              // "pc" or "mac": where the AirPods were before the call
     private var macPausedForCall = false
@@ -444,7 +443,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     func applicationDidFinishLaunching(_ note: Notification) {
-        if NearbyProbe.enabled { nearby = NearbyProbe(); nearby?.start() }
         // CLI test hooks:  SoundBaton.app/Contents/MacOS/SoundBaton --list | --connect
         let args = CommandLine.arguments
         if args.contains("--list") {
