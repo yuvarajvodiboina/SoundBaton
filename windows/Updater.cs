@@ -97,7 +97,11 @@ internal sealed class Updater : IDisposable
         catch (Exception ex)
         {
             Log.Write($"update check: {ex.Message}");
-            Set(manual ? "Couldn't check for updates. Are you online?" : "");
+            bool notThere = ex is System.Net.Http.HttpRequestException h
+                && h.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Forbidden;
+            Set(!manual ? "" : notThere
+                ? "No release to update from yet. You have the newest version you can get."
+                : "Couldn't check for updates. Are you online?");
         }
         finally { Volatile.Write(ref _running, 0); }
     }

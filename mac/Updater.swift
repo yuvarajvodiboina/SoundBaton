@@ -72,8 +72,8 @@ final class Updater: @unchecked Sendable {   // state is only touched on the mai
             defer { DispatchQueue.main.async { self.running = false } }
             do {
                 let base = Self.feed
-                let (manifest, _) = try await URLSession.shared.data(from: URL(string: base + "latest.json")!)
-                let (sigData, _) = try await URLSession.shared.data(from: URL(string: base + "latest.json.sig")!)
+                let manifest = try await Self.get(base + "latest.json")
+                let sigData = try await Self.get(base + "latest.json.sig")
                 guard Self.verify(manifest, signature: String(decoding: sigData, as: UTF8.self)) else {
                     Log.write("update: manifest signature does NOT match, ignoring it")
                     status("Couldn't verify the update. Try again later."); return
@@ -85,7 +85,7 @@ final class Updater: @unchecked Sendable {   // state is only touched on the mai
                 guard !m.mac.file.contains("/"), !m.mac.file.isEmpty else { status("Update info was unreadable."); return }
 
                 status("Downloading SoundBaton \(m.version)…")
-                let (zip, _) = try await URLSession.shared.data(from: URL(string: base + m.mac.file)!)
+                let zip = try await Self.get(base + m.mac.file)
                 let hash = SHA256.hash(data: zip).map { String(format: "%02x", $0) }.joined()
                 guard hash == m.mac.sha256.lowercased() else {
                     Log.write("update: \(m.mac.file) doesn't match the signed SHA-256, not installing")
@@ -107,7 +107,9 @@ final class Updater: @unchecked Sendable {   // state is only touched on the mai
                 try await MainActor.run { try self.install(newApp) }
             } catch {
                 Log.write("update check: \(error.localizedDescription)")
-                status(manual ? "Couldn't check for updates. Are you online?" : "")
+                status(!manual ? "" : error is NotPublished
+                       ? "No release to update from yet. You have the newest version you can get."
+                       : "Couldn't check for updates. Are you online?")
             }
         }
     }
@@ -137,5 +139,16 @@ final class Updater: @unchecked Sendable {   // state is only touched on the mai
         try p.run()
         Log.write("update: installing, SoundBaton restarts in a moment")
         NSApp.terminate(nil)
+    }
+
+    /// The server answered, but there's no release there (404/403, e.g. a private repository).
+    private struct NotPublished: Error {}
+
+    private static func get(_ url: String) async throws -> Data {
+        let (data, resp) = try await URLSession.shared.data(from: URL(string: url)!)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 200
+        if code == 404 || code == 403 { throw NotPublished() }
+        guard (200..<300).contains(code) else { throw URLError(.badServerResponse) }
+        return data
     }
 }
