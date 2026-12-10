@@ -5,7 +5,7 @@ import CryptoKit
 /// each download) and latest.json.sig (ECDSA P-256, made with the release key). An update is installed
 /// only if the signature matches the public key below AND the zip's SHA-256 matches the manifest.
 /// Installing swaps the app bundle in place and relaunches it.
-final class Updater {
+final class Updater: @unchecked Sendable {   // state is only touched on the main queue
     // Public half of the release signing key (tools/release-sign.swift). Raw X||Y, base64.
     private static let publicKey = "kif98H67u2Zpsa8uws/AudHXNoLT00qrMMUfRDu+nNZJitmrvud8OffDgOpvU13wEPATCZAAjxZkvTG3Ana54A=="
 
