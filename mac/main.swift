@@ -1092,34 +1092,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private func updateIcon(connected: Bool) {
         guard let button = item?.button else { return }
         // Always full strength so it's easy to find.
-        let cfg = NSImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
-        let img = (NSImage(systemSymbolName: "airpods.pro", accessibilityDescription: "SoundBaton")
-            ?? NSImage(systemSymbolName: "airpods", accessibilityDescription: "SoundBaton"))?.withSymbolConfiguration(cfg)
-        img?.isTemplate = true
-        button.image = img
+        button.image = Self.menuIcon
         button.appearsDisabled = false
         button.toolTip = connected ? "SoundBaton: AirPods on this Mac" : "SoundBaton"
-        if img == nil { button.title = "🎧" }
     }
 
+    /// The SoundBaton logo (design/app-icon.png; all icons are made from it by design/make-platform-icons.swift).
     static let bundleIcon: NSImage = Bundle.main.url(forResource: "AppIcon", withExtension: "icns")
-        .flatMap { NSImage(contentsOf: $0) } ?? appIcon()
+        .flatMap { NSImage(contentsOf: $0) } ?? NSApp.applicationIconImage
 
-    static func appIcon() -> NSImage {
-        let size = NSSize(width: 512, height: 512)
-        return NSImage(size: size, flipped: false) { rect in
-            let bg = NSBezierPath(roundedRect: rect.insetBy(dx: 40, dy: 40), xRadius: 100, yRadius: 100)
-            NSColor(calibratedRed: 0.04, green: 0.52, blue: 1.0, alpha: 1).setFill()
-            bg.fill()
-            let cfg = NSImage.SymbolConfiguration(pointSize: 240, weight: .regular)
-                .applying(.init(paletteColors: [.white]))
-            if let sym = NSImage(systemSymbolName: "airpods.pro", accessibilityDescription: nil)?.withSymbolConfiguration(cfg) {
-                let s = sym.size
-                sym.draw(in: NSRect(x: (rect.width - s.width) / 2, y: (rect.height - s.height) / 2, width: s.width, height: s.height))
-            }
-            return true
-        }
-    }
+    /// The logo's earbuds and arc as a menu bar template (follows light and dark menu bars).
+    static let menuIcon: NSImage? = {
+        guard let img = Bundle.main.image(forResource: "MenuIcon") else { return nil }
+        img.size = NSSize(width: 18, height: 18)
+        img.isTemplate = true
+        img.accessibilityDescription = "SoundBaton"
+        return img
+    }()
 
     // MARK: Menu bar menu
 

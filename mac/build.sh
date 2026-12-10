@@ -9,7 +9,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos26.0" \
   -framework Cocoa -framework IOBluetooth -framework CoreAudio -framework ServiceManagement -framework Network -framework CryptoKit -framework Security -framework CoreBluetooth \
   main.swift Link.swift UI.swift LinkBLE.swift Updater.swift -o "$APP/Contents/MacOS/SoundBaton"
-cp Resources/AppIcon.icns Resources/earbuds.png "$APP/Contents/Resources/"
+cp Resources/AppIcon.icns Resources/MenuIcon.png Resources/earbuds.png "$APP/Contents/Resources/"
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
