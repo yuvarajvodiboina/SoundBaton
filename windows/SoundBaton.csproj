@@ -13,7 +13,7 @@
     <AssemblyName>SoundBaton</AssemblyName>
     <RootNamespace>SoundBaton</RootNamespace>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <Version>2.5.0</Version>
+    <Version>2.6.0</Version>
     <!-- Where updates come from: the GitHub Releases download URL, e.g.
          https://github.com/owner/SoundBaton/releases/latest/download/ (set by the release workflow).
          Empty = this build never updates itself. -->
