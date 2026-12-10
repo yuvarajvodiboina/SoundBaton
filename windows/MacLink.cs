@@ -418,7 +418,7 @@ internal sealed class MacLink : IDisposable
         return true;
     }
 
-    private static int Num(string s) => int.TryParse(s, out var v) ? v : -1;
+    private static int Num(string s) => int.TryParse(s, out var v) && v is >= 0 and <= 100 ? v : -1;   // battery percent, -1 = unknown
 
     /// <summary>Sends one signed line to the Mac; false if not linked.</summary>
     public bool Send(string payload)
