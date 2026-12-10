@@ -9,3 +9,5 @@ Thanks for helping. A few notes:
   by the older version on the other side.
 - **Builds:** see the README. CI builds both apps for every pull request.
 - **Style:** match the code around you. Comments explain why, not what.
+- **Screenshots:** start the Mac app with `SOUNDBATON_SCREENSHOTS=1` (and `SOUNDBATON_PAGE=overview`,
+  `switching`, `pc` or `about`) so the window shows sample names instead of your own devices.

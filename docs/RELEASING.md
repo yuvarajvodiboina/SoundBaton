@@ -17,6 +17,9 @@
    which only works when the repository is **public**. While it's private, people update by
    downloading the new release by hand.
 
+3. When the repository goes public, turn on **Settings › Code security › Private vulnerability
+   reporting** so the link in [SECURITY.md](../SECURITY.md) works.
+
 ## Making a release
 
 1. Bump the version in `windows/SoundBaton.csproj` and the default in `mac/build.sh` (the release
