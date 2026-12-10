@@ -486,6 +486,21 @@ internal sealed class AppWindow : Window
         var tb = new StackPanel(); tb.Children.Add(buttons); tb.Children.Add(check);
         page.Children.Add(CardBox(tb));
 
+        page.Children.Add(SectionHeader("Updates"));
+        var up = Updater.Instance;
+        var upStatus = Caption(up?.Status is { Length: > 0 } st ? st : Updater.Enabled ? "SoundBaton checks for new versions every few hours." : "Updates are off in this build.");
+        var checkBtn = Fluent.Button("Check now", () => { if (up != null) _ = up.CheckAsync(manual: true); }, glyph: IcRefresh);
+        checkBtn.IsEnabled = Updater.Enabled;
+        if (up != null) up.StatusChanged += () => Dispatcher.BeginInvoke(() => { if (up.Status.Length > 0) upStatus.Text = up.Status; });
+        var upToggle = new FluentToggle(_s.AutoUpdate);
+        upToggle.Toggled += v => { _s.AutoUpdate = v; _s.Save(); };
+        page.Children.Add(SettingCard(IcRefresh, "Install updates automatically", "Only releases signed by SoundBaton are installed. It waits until you're not listening", upToggle));
+        var upRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
+        upRow.Children.Add(checkBtn);
+        upStatus.Margin = new Thickness(12, 0, 0, 0); upStatus.VerticalAlignment = VerticalAlignment.Center;
+        upRow.Children.Add(upStatus);
+        page.Children.Add(upRow);
+
         page.Children.Add(SectionHeader("About"));
         var ver = typeof(AppWindow).Assembly.GetName().Version;
         var about = new StackPanel();
