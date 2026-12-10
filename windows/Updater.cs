@@ -23,6 +23,7 @@ internal sealed class Updater : IDisposable
                                   || Feed.StartsWith("http://127.0.0.1", StringComparison.OrdinalIgnoreCase);
     public static Version Current { get; } = typeof(Updater).Assembly.GetName().Version ?? new Version(0, 0, 0);
 
+    public static Updater? Instance { get; private set; }
     private readonly Settings _s;
     private readonly Func<bool> _busy;                 // true while the AirPods are playing here: don't restart now
     private readonly System.Threading.Timer _timer;
@@ -33,7 +34,7 @@ internal sealed class Updater : IDisposable
 
     public Updater(Settings s, Func<bool> busy)
     {
-        _s = s; _busy = busy;
+        _s = s; _busy = busy; Instance = this;
         _timer = new System.Threading.Timer(_ => { if (_s.AutoUpdate) _ = CheckAsync(manual: false); },
             null, TimeSpan.FromMinutes(2), TimeSpan.FromHours(6));
         // First start after an update: say so once.

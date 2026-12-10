@@ -32,6 +32,8 @@ internal sealed class Engine : IDisposable
     /// <summary>Last known AirPods status (kept even when broadcasts pause, so the battery card never goes blank).</summary>
     public PodStatus? Pods => _lastPods;
     public bool Connected => Endpoint?.IsConnected == true;
+    /// <summary>Playing through the AirPods on this PC in the last 2 minutes (don't restart for an update now).</summary>
+    public bool ListeningNow => Connected && DateTime.UtcNow - _lastSound < TimeSpan.FromMinutes(2);
 
     public event Action? StateChanged;
     public event Action<PodStatus>? ShowPopup;
