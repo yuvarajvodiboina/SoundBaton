@@ -33,7 +33,9 @@ final class Updater {
         }
         defaults.set(Self.current, forKey: "lastVersion")
         guard Self.enabled else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 120) { [weak self] in
+        // First check 2 minutes after launch (SOUNDBATON_UPDATE_DELAY=seconds overrides it, for testing).
+        let delay = Double(ProcessInfo.processInfo.environment["SOUNDBATON_UPDATE_DELAY"] ?? "") ?? 120
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self else { return }
             if self.auto { self.check(manual: false) }
             self.timer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in
