@@ -6,18 +6,26 @@ your iPhone and Mac.
 **Rule:** whichever computer starts playing sound last gets the AirPods. It never takes them while
 the other computer is playing on them; it offers a one-click switch instead.
 
+![SoundBaton on the Mac](design/mac-overview.png)
+
 ## Features
 
 - **Automatic switching** between Mac and PC, plus **Send to Mac / Send to PC** and a shortcut
   (⌃⌥A on the Mac, Ctrl+Alt+A on Windows).
 - **Keep AirPods on** one computer (a lock that both apps share).
-- **iPhone calls:** when your iPhone rings, the AirPods go to it and come back afterwards.
-- **Battery** for left, right and case, on both computers; low-battery notices.
-- **Pauses** what was playing when the AirPods move away, so nothing blasts from the speakers.
+- **iPhone calls:** when your iPhone rings, the AirPods are let go so the iPhone can take them, and
+  come back afterwards (needs **Calls from iPhone** on the Mac).
+- **Battery** for left, right and case on both computers (the one without the AirPods shows what
+  the other last read); low-battery notices.
+- **Pauses** what was playing when the AirPods move away, so it doesn't carry on through the speakers.
 - **Ignored apps:** emulators and virtual machines never trigger a switch; add your own.
-- Your **own headset** (USB or wired) is left alone, never taken over or muted.
-- The two computers talk over **Bluetooth or Wi-Fi** (Automatic picks whichever works).
+- On Windows, your **own headset** (USB or wired) is left alone, never taken over or muted.
+- The two computers talk over **Bluetooth or Wi-Fi** (Automatic tries Bluetooth first).
 - **Signed self-updates** from this repository's releases.
+
+| Switching | Windows PC |
+|---|---|
+| ![Switching settings](design/mac-switching.png) | ![Linked PC](design/mac-pc.png) |
 
 ## Install
 
@@ -38,6 +46,9 @@ choose **Open Anyway**.
 
 Then follow the setup on both computers: pair the AirPods with each one, and link the PC to the Mac
 by confirming the same 6-digit code on both screens.
+
+**[Read the user guide](docs/USER-GUIDE.md)** for setup step by step, everyday use, every setting,
+troubleshooting and uninstalling.
 
 ## How it works
 
@@ -69,8 +80,9 @@ Local builds don't update themselves. Releases are built by GitHub Actions; see
 | Windows | `%APPDATA%\SoundBaton\settings.json` | `%APPDATA%\SoundBaton\log.txt` |
 | Mac | `defaults read local.soundbaton.mac` | `~/Library/Logs/SoundBaton.log` |
 
-Both apps have **Save diagnostics** (Help on Windows, About on the Mac): a zip with the log and
-settings, link keys removed, to attach to an issue.
+Both apps have **Save diagnostics** (Help & about on Windows, About on the Mac): a zip on your
+Desktop with the log and settings, link keys removed, to attach to an issue. The log contains your
+device names, so read it before sharing.
 
 ## License
 

@@ -1,0 +1,148 @@
+# Using SoundBaton
+
+SoundBaton runs on both computers: a menu bar app on the Mac and a tray app on Windows. Once the two
+are linked, the AirPods follow the sound: **whichever computer starts playing last gets them.**
+
+- [1. Set up](#1-set-up)
+- [2. Everyday use](#2-everyday-use)
+- [3. Settings](#3-settings)
+- [4. Updates](#4-updates)
+- [5. Troubleshooting](#5-troubleshooting)
+- [6. Uninstall](#6-uninstall)
+
+## 1. Set up
+
+You need: AirPods (any model), a Mac with macOS 26 or later, and a Windows 10 (1809+) or 11 PC with
+Bluetooth. The two computers need to be within Bluetooth range of each other or on the same
+network.
+
+### Pair the AirPods with both computers
+
+The AirPods have to be paired with each computer once, the normal way:
+
+- **Mac:** usually done already. If not: open the case near the Mac, then
+  **System Settings › Bluetooth** and connect them.
+- **Windows:** **Settings › Bluetooth & devices › Add device › Bluetooth**. Open the case, hold the
+  button on the back until the light flashes white, then pick the AirPods.
+
+### Install
+
+- **Mac:** download `SoundBaton-mac.zip` from the [latest release](../../../releases/latest), unzip it
+  and drag **SoundBaton** to **Applications**. Open it. If macOS says it can't check the app, go to
+  **System Settings › Privacy & Security**, scroll down and choose **Open Anyway**.
+- **Windows:** install the [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
+  if you don't have it, then download and run `SoundBaton.exe`. If SmartScreen says "Windows
+  protected your PC", choose **More info › Run anyway**. SoundBaton installs itself for your user
+  (no admin needed) and adds itself to the Start menu and **Settings › Apps**.
+
+Both apps open a short setup guide the first time. You can see it again later: **About › Setup
+guide** on the Mac, **Help & about** on Windows.
+
+### Link the PC to the Mac
+
+1. Open SoundBaton on both computers.
+2. On the PC, the setup guide (or **Mac link**) lists your Mac. Click **Link**.
+3. Both screens show the same 6-digit code. If they match, click **Link** on the Mac.
+
+That's it. Linking happens once; after that the two find each other by themselves, over Bluetooth
+or the network (**Connect over › Automatic** tries Bluetooth first).
+
+## 2. Everyday use
+
+| You do | SoundBaton does |
+|---|---|
+| Play something on the Mac | Takes the AirPods from the PC and connects them to the Mac |
+| Play something on the PC | Takes the AirPods from the Mac and connects them to the PC |
+| Play on one computer while the other is playing through the AirPods | Doesn't take them. It shows a notice you can click to switch |
+| Your iPhone rings | The computer holding the AirPods lets them go so the iPhone can take the call, then takes them back afterwards (needs **Calls from iPhone** turned on in FaceTime on the Mac) |
+
+Taking them away also **pauses** what was playing on the computer that lost them, so it doesn't
+carry on through its speakers.
+
+### Switching by hand
+
+- **Send to PC / Send to Mac:** a button on the Mac's **Overview** and the PC's **Home**, and in the
+  menu bar and tray menus. It moves the AirPods to the other computer right away.
+- **Shortcut:** **⌃⌥A** on the Mac, **Ctrl+Alt+A** on Windows. It brings the AirPods to the computer
+  you're using, or sends them to the other one if they're already here.
+- **Connect / Disconnect** in the menus works on this computer only.
+
+### Keep AirPods on
+
+**Automatic** (the default) follows the rule above. Choose **This Mac** or **PC** to keep the AirPods
+on one computer, for a meeting say; the other computer then won't take them. The choice is shared,
+so you can set it from either side. Switch back to **Automatic** when you're done.
+
+### Battery
+
+Left, right and case battery are on the Mac's **Overview** and the PC's **Home**, and in the menus.
+When the AirPods are on the other computer, SoundBaton shows what that computer last read. You get a
+notice when an AirPod drops to 10%.
+
+## 3. Settings
+
+Mac: **Switching** and **Windows PC** pages. Windows: **Settings** and **Mac link** pages.
+
+| Setting | What it does |
+|---|---|
+| Switch to this computer when it plays sound | Turn off to switch only by hand |
+| Pause when the AirPods move away | On by default |
+| Give AirPods to iPhone calls | See the table above |
+| Release after 5 minutes of silence | Disconnects idle AirPods so the other computer or your iPhone can take them easily |
+| Switch notices | Small notifications when the AirPods switch, can't switch, or are busy on the other computer |
+| Low battery notice | When an AirPod drops to 10% |
+| Ignored apps | Sound from these apps never takes the AirPods. Emulators and virtual machines are always ignored, because they keep a silent sound stream open |
+| Connect over | **Automatic**, **Wi-Fi** or **Bluetooth**: how the two computers talk to each other |
+| Show battery when the case opens (Windows) | A small card above the clock |
+| Start with Windows / Open at login | Starts SoundBaton when you sign in |
+
+On Windows, a USB or wired headset of your own is never taken over or muted: SoundBaton only
+switches between the AirPods and the PC speakers.
+
+## 4. Updates
+
+Release builds check for a new version a couple of minutes after starting and then every few hours.
+They install it when you're not listening to anything, then restart. Every update is checked
+against SoundBaton's signing key before it's installed (see [SECURITY.md](../SECURITY.md)).
+
+Turn this off, or check by hand, under **About › Updates** on the Mac and **Help & about › Updates**
+on Windows. Builds you make yourself from source don't update.
+
+## 5. Troubleshooting
+
+**The PC says it can't reach the Mac.** Check that SoundBaton is running on the Mac (the AirPods icon
+in the menu bar). With **Connect over › Bluetooth**, the computers need to be within Bluetooth range
+of each other; with **Wi-Fi**, on the same network, and some guest or office networks block devices
+from seeing each other. **Automatic** tries both.
+
+**The AirPods won't connect to the PC.** Make sure they're paired in **Settings › Bluetooth &
+devices**. If Windows shows them but they never connect, remove them there and pair again.
+
+**Something switched when it shouldn't have.** **Ignored apps** (on the Mac's **Switching** page,
+in **Settings** on Windows) shows the last app that took the AirPods, with a button to ignore it.
+
+**The PC says the Mac doesn't recognise it.** The Mac was unlinked while the PC was off. On the PC,
+open **Mac link**, choose **Unlink**, then link again.
+
+**Still stuck?** Use **Save diagnostics** (**About** on the Mac, **Help & about** on Windows). It
+saves a zip to your Desktop with the activity log and settings, with link keys removed. Read it
+before you share it: the log contains your device names. Attach it to an issue.
+
+## 6. Uninstall
+
+- **Windows:** **Settings › Apps › Installed apps › SoundBaton › Uninstall**. This removes the app,
+  its Start menu entry and its startup entry. Your settings stay in `%APPDATA%\SoundBaton` in case you
+  install it again; delete that folder to remove them too.
+- **Mac:** quit SoundBaton (**About › Quit SoundBaton**) and move it from Applications to the Bin. To
+  remove its settings too:
+
+  ```bash
+  defaults delete local.soundbaton.mac
+  ```
+
+  ```bash
+  rm -rf ~/Library/Application\ Support/SoundBaton ~/Library/Logs/SoundBaton.log
+  ```
+
+Unlink first if you want the other computer to forget this one. Unlinking while both computers
+are running removes the link on both.

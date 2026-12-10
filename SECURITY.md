@@ -14,7 +14,20 @@ on this repository, not in a public issue.
   old messages.
 - **Keys at rest:** on Windows the key is encrypted with DPAPI for your user account. On the Mac it
   sits in `~/Library/Application Support/SoundBaton/link-keys`, readable only by your user.
-- **Unlinking** on either side deletes the key on both (delivered later if the other is offline).
+- **Unlinking** on either side deletes the key on both. If the Mac is off when you unlink on the
+  PC, the PC tells it later. If the PC is off when you unlink on the Mac, the PC says the Mac
+  doesn't recognise it next time and you unlink it there. (The PC never deletes its key because of
+  an unsigned message, so a fake "Mac" on the network can't unlink it.)
+- **Limits:** connections that don't prove themselves within 15 seconds are closed, lines are
+  capped at 16 KB, at most 8 connections are open at once, and only one link request is shown at a
+  time (20 seconds' pause after you decline one).
+
+## What someone nearby can still see or do
+
+- Discovery isn't secret: anyone on the same network or in Bluetooth range can see that SoundBaton
+  is running and your Mac's name.
+- Someone on your network can send a link request. It shows on your Mac, and nothing happens unless
+  you click **Link**, so only click it when you started linking on your own PC and the codes match.
 
 ## Updates
 
