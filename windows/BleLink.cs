@@ -131,7 +131,7 @@ internal sealed class BleStream : Stream
                 if (p.Length < 4 || p[0] != "SOUNDBATON-MAC2") continue;
                 if (onlyId != null && p[2] != onlyId) continue;
                 string name;
-                try { name = Encoding.UTF8.GetString(Convert.FromBase64String(p[3])); } catch { name = "Mac"; }
+                try { name = MacLink.CleanName(Encoding.UTF8.GetString(Convert.FromBase64String(p[3]))); } catch { name = "Mac"; }
                 found.Add(new FoundMac(p[2], name, null, a));
                 if (onlyId != null) break;
             }

@@ -201,7 +201,7 @@ internal sealed class MacLink : IDisposable
             string nP = LinkCrypto.NewNonce();
             writer.WriteLine($"HELLO2 {_s.PcId} {nP}");
             stream.ReadTimeout = 8000;
-            var c = (reader.ReadLine() ?? "").Split(' ');
+            var c = (ReadLineMax(reader) ?? "").Split(' ');
             if (c[0] == "UNPAIRED") { ClearUnpair(); return; }       // already forgotten there
             if (c.Length != 4 || c[0] != "CHALLENGE" || c[1] != _s.UnpairMacId
                 || !LinkCrypto.SameText(c[3], LinkCrypto.Hex(LinkCrypto.Hmac(key, "mac", nP, c[2])))) return;
@@ -260,13 +260,37 @@ internal sealed class MacLink : IDisposable
                 if (onlyId != null && r[2] != onlyId) continue;
                 if (found.Any(f => f.Id == r[2])) continue;
                 string name;
-                try { name = Encoding.UTF8.GetString(Convert.FromBase64String(r[3])); } catch { name = "Mac"; }
+                try { name = CleanName(Encoding.UTF8.GetString(Convert.FromBase64String(r[3]))); } catch { name = "Mac"; }
                 found.Add(new FoundMac(r[2], name, new IPEndPoint(from.Address, port)));
                 if (onlyId != null) break;
             }
             catch (SocketException) { break; }
         }
         return found;
+    }
+
+    /// <summary>
+    /// ReadLine with a 16 KB cap: nothing the other side sends (or something pretending to be the
+    /// Mac) can make this PC buffer an endless line. Returns null at the end of the stream.
+    /// </summary>
+    internal static string? ReadLineMax(TextReader r, int max = 16384)
+    {
+        var sb = new StringBuilder();
+        while (true)
+        {
+            int c = r.Read();
+            if (c < 0) return sb.Length == 0 ? null : sb.ToString();
+            if (c == '\n') return sb.ToString().TrimEnd('\r');
+            if (sb.Length >= max) throw new IOException("line too long from the Mac");
+            sb.Append((char)c);
+        }
+    }
+
+    /// <summary>A Mac name received over the network, made safe to show: no control characters, 40 chars max.</summary>
+    internal static string CleanName(string? n)
+    {
+        var t = new string((n ?? "").Where(ch => !char.IsControl(ch)).ToArray()).Trim();
+        return t.Length == 0 ? "Mac" : t.Length > 40 ? t[..40] : t;
     }
 
     private static string Tag(byte[] session, string dir, long seq, string payload) =>
@@ -283,7 +307,7 @@ internal sealed class MacLink : IDisposable
         stream.ReadTimeout = 8000;
         // Skip anything left over from an earlier connection (old signed lines, a goodbye) before the answer.
         string first;
-        do first = reader.ReadLine() ?? throw new Exception("the Mac closed the connection");
+        do first = ReadLineMax(reader) ?? throw new Exception("the Mac closed the connection");
         while (first.Length == 0 || first == "BYE" || first.StartsWith("M "));
         if (first == "UNPAIRED")
         {
@@ -315,7 +339,7 @@ internal sealed class MacLink : IDisposable
             while (!_cts.IsCancellationRequested)
             {
                 string? line;
-                try { line = reader.ReadLine(); } catch (IOException) { break; } catch (ObjectDisposedException) { break; }
+                try { line = ReadLineMax(reader); } catch (IOException) { break; } catch (ObjectDisposedException) { break; }
                 if (line == null || line == "BYE") break;
                 var p = line.Split(' ', 4);
                 if (p.Length < 4 || p[0] != "M" || !long.TryParse(p[1], out var seq) || seq != recvSeq + 1
@@ -432,14 +456,14 @@ internal sealed class MacLink : IDisposable
                 var name = Convert.ToBase64String(Encoding.UTF8.GetBytes(Environment.MachineName));
                 writer.WriteLine($"PAIR {_s.PcId} {name} {Convert.ToBase64String(pcPub)}");
                 stream.ReadTimeout = 10000;
-                var r = (reader.ReadLine() ?? "").Split(' ');
+                var r = (ReadLineMax(reader) ?? "").Split(' ');
                 if (r[0] == "PAIRBUSY") return "Your Mac is already showing a link request. Answer it, then try again.";
                 if (r.Length != 3 || r[0] != "PAIRKEY" || r[1] != mac.Id) return "Your Mac gave an unexpected answer.";
                 var key = LinkCrypto.DeriveKey(mine, pcPub, Convert.FromBase64String(r[2]));
                 showCode(LinkCrypto.Code(key));
 
                 stream.ReadTimeout = 120000; // time to click Link on the Mac
-                var answer = (reader.ReadLine() ?? "").Split(' ');
+                var answer = (ReadLineMax(reader) ?? "").Split(' ');
                 if (answer[0] == "PAIRNO") return "The link was declined on your Mac.";
                 if (answer.Length != 2 || answer[0] != "PAIROK"
                     || !LinkCrypto.SameText(answer[1], LinkCrypto.Hex(LinkCrypto.Hmac(key, "pair-ok", mac.Id, _s.PcId))))
