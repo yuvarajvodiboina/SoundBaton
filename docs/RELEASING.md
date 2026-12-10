@@ -1,0 +1,39 @@
+# Releasing
+
+## One-time setup
+
+1. Make a release signing key:
+
+   ```bash
+   swift tools/release-sign.swift keygen
+   ```
+
+   Keep the `private:` value secret. Put it in the repository secret **RELEASE_SIGNING_KEY**
+   (Settings › Secrets and variables › Actions). The `public:` value is built into both apps
+   (`windows/Updater.cs` and `mac/Updater.swift`); if you ever change keys, update both, and
+   older installs will stop accepting updates.
+
+2. Self-updating downloads from `https://github.com/<owner>/<repo>/releases/latest/download/`,
+   which only works when the repository is **public**. While it's private, people update by
+   downloading the new release by hand.
+
+## Making a release
+
+1. Bump the version in `windows/SoundBaton.csproj` and the default in `mac/build.sh` (the release
+   workflow overrides both from the tag anyway).
+2. Commit, then tag and push:
+
+   ```bash
+   git tag v2.6.1
+   git push origin v2.6.1
+   ```
+
+3. The **Release** workflow builds both apps, writes and signs `latest.json`, and publishes the
+   release with `SoundBaton.exe`, `SoundBaton-mac.zip`, `latest.json` and `latest.json.sig`.
+
+## Checking a release by hand
+
+```bash
+swift tools/release-sign.swift verify latest.json latest.json.sig <public key>
+shasum -a 256 SoundBaton.exe SoundBaton-mac.zip     # compare with latest.json
+```
