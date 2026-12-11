@@ -1042,7 +1042,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             DispatchQueue.main.async { me.hotkeySwitch() }
             return noErr
         }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), nil)
-        let id = EventHotKeyID(signature: OSType(0x50424447), id: 1)   // 'PBDG'
+        let id = EventHotKeyID(signature: OSType(0x53444254), id: 1)   // 'SDBT'
         let r = RegisterEventHotKey(UInt32(kVK_ANSI_A), UInt32(controlKey | optionKey), id, GetApplicationEventTarget(), 0, &hotKeyRef)
         if r != noErr { Log.write("shortcut ⌃⌥A unavailable (\(r))") }
     }
