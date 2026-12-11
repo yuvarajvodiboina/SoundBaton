@@ -15,3 +15,7 @@ release-signing-key*
 .vscode/
 .idea/
 *.swp
+
+# Test build output
+tests/windows/bin/
+tests/windows/obj/

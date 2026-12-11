@@ -70,6 +70,14 @@ dotnet publish windows/SoundBaton.csproj -c Release -r win-x64 --self-contained 
 ALLOW_ADHOC=1 ./mac/build.sh        # output: dist/mac/SoundBaton.app
 ```
 
+Tests (link crypto checked against shared reference values, so the two apps stay compatible;
+local-network check; release signature check). CI runs both on every push and before every release:
+
+```bash
+dotnet run --project tests/windows   # any OS with the .NET 10 SDK
+tests/mac/run.sh                     # Mac
+```
+
 Local builds don't update themselves. Releases are built by GitHub Actions; see
 [docs/RELEASING.md](docs/RELEASING.md).
 

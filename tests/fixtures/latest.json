@@ -1,0 +1,5 @@
+{
+  "version": "2.7.0",
+  "windows": { "file": "SoundBaton.exe", "sha256": "524e6e28a1758db4969a5ed3c9820b74df4808a096546d5561ddbbbd9ee1b20b" },
+  "mac": { "file": "SoundBaton-mac.zip", "sha256": "602786efc117b06fe9854083b6998fdea0c8c24157ed857e7d93bebd4c1aeed7" }
+}

@@ -1,0 +1,72 @@
+// Tests for the Windows app's link crypto, link text handling and release checks.
+// The expected values in fixtures/link-vectors.json were made with OpenSSL and Python, not with
+// either app, and the Mac tests check the same file: if both pass, the two sides agree.
+using System.Security.Cryptography;
+using System.Text.Json;
+using SoundBaton;
+
+int failed = 0, passed = 0;
+void Check(bool ok, string what) { if (ok) passed++; else { failed++; Console.WriteLine($"FAIL  {what}"); } }
+void Same(string got, string want, string what) => Check(got == want, $"{what}: got {got}, want {want}");
+
+var dir = Path.Combine(AppContext.BaseDirectory, "fixtures");
+var v = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir, "link-vectors.json"))).RootElement;
+string S(string name) => v.GetProperty(name).GetString()!;
+byte[] B(string name) => Convert.FromHexString(S(name));
+
+// Pairing: the PC's side of the ECDH must give the same key the reference computed.
+var pcPub = B("pcPublic");
+using (var pc = ECDiffieHellman.Create(new ECParameters
+       {
+           Curve = ECCurve.NamedCurves.nistP256,
+           D = B("pcPrivate"),
+           Q = new ECPoint { X = pcPub[1..33], Y = pcPub[33..65] },
+       }))
+{
+    var key = LinkCrypto.DeriveKey(pc, pcPub, B("macPublic"));
+    Same(LinkCrypto.Hex(key), S("pairKey"), "pair key");
+}
+try { using var k = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256); LinkCrypto.DeriveKey(k, pcPub, new byte[64]); Check(false, "bad Mac key refused"); }
+catch (CryptographicException) { Check(true, "bad Mac key refused"); }
+
+var pairKey = B("pairKey");
+string nP = S("nonceP"), nM = S("nonceM");
+Same(LinkCrypto.Code(pairKey), S("code"), "6-digit code");
+Same(LinkCrypto.Hex(LinkCrypto.Hmac(pairKey, "mac", nP, nM)), S("proofMac"), "Mac proof");
+Same(LinkCrypto.Hex(LinkCrypto.Hmac(pairKey, "pc", nP, nM)), S("proofPc"), "PC proof");
+Same(LinkCrypto.Hex(LinkCrypto.Hmac(pairKey, "pair-ok", S("macId"), S("pcId"))), S("pairOk"), "PAIROK proof");
+var session = LinkCrypto.Hmac(pairKey, "session", nP, nM);
+Same(LinkCrypto.Hex(session), S("session"), "session key");
+foreach (var t in v.GetProperty("tags").EnumerateArray())
+{
+    // Same formula as MacLink.Tag.
+    var tag = LinkCrypto.Hex(LinkCrypto.Hmac(session, t.GetProperty("dir").GetString()!, t.GetProperty("seq").GetInt32().ToString(),
+        t.GetProperty("payload").GetString()!))[..32];
+    Same(tag, t.GetProperty("tag").GetString()!, $"tag {t.GetProperty("payload").GetString()}");
+}
+Check(LinkCrypto.SameText("abc", "abc") && !LinkCrypto.SameText("abc", "abd") && !LinkCrypto.SameText("abc", "ab"), "constant-time compare");
+Check(LinkCrypto.NewNonce().Length == 32 && LinkCrypto.NewNonce() != LinkCrypto.NewNonce(), "nonces are 16 random bytes");
+
+// Link text: lines are capped, names cleaned, battery values range-checked.
+Same(LinkText.ReadLineMax(new StringReader("M 1 aa PING\r\nnext"))!, "M 1 aa PING", "line with CRLF");
+Check(LinkText.ReadLineMax(new StringReader("")) == null, "end of stream");
+try { LinkText.ReadLineMax(new StringReader(new string('x', 20000))); Check(false, "long line refused"); }
+catch (IOException) { Check(true, "long line refused"); }
+Same(LinkText.CleanName("Alex\u0007's\nMac"), "Alex'sMac", "control characters removed");
+Same(LinkText.CleanName("  "), "Mac", "empty name");
+Same(LinkText.CleanName(new string('a', 60)), new string('a', 40), "name capped at 40");
+Check(LinkText.Percent("0") == 0 && LinkText.Percent("100") == 100, "battery 0 and 100");
+Check(LinkText.Percent("101") == -1 && LinkText.Percent("-5") == -1 && LinkText.Percent("x") == -1, "bad battery values");
+
+// Releases: the real signed 2.7.0 manifest verifies; any change to it doesn't.
+var manifest = File.ReadAllBytes(Path.Combine(dir, "latest.json"));
+var sig = File.ReadAllText(Path.Combine(dir, "latest.json.sig")).Trim();
+Check(ReleaseCheck.Verify(manifest, sig), "signed manifest verifies");
+var tampered = (byte[])manifest.Clone(); tampered[^5] ^= 1;
+Check(!ReleaseCheck.Verify(tampered, sig), "changed manifest refused");
+Check(!ReleaseCheck.Verify(manifest, "not base64!"), "garbage signature refused");
+Check(ReleaseCheck.HasDesktopRuntime(Environment.Version.Major), "runtime we run on counts as installed");
+Check(!ReleaseCheck.HasDesktopRuntime(99), "missing runtime detected");
+
+Console.WriteLine($"{passed} passed, {failed} failed");
+return failed == 0 ? 0 : 1;

@@ -1,0 +1,42 @@
+{
+  "macPrivate": "59114d40cebcd31d9a93eec23f0957b16816db097391c38a05cea57896079ff9",
+  "macPublic": "043d4a9c511b36a467a0c1c6c752e9539aad2ff965d9e3967f51adc90971beea229f1a7e0d586470865a42604095c4e6ff735bd94be420f76da72e2600f108fb0a",
+  "pcPrivate": "37529edc85fd551d89a28148e8feddc56b53403f08dfb52b5aa54043a6eff18e",
+  "pcPublic": "0498cb7023f8e542508fec75ef5c4fc890ca1335cd4c9c9201ce5cb5f80f0c398df6fb5e87026b7d31b8bb78d826e15912f07107593711aa5179912897f59c83b2",
+  "pairKey": "5ba14c4ae5596ab704033b436a9c0382c664ba4e5974a3a25f4d831e268b8c68",
+  "code": "207084",
+  "macId": "5f1e2d3c4b5a6978",
+  "pcId": "0a1b2c3d4e5f6071",
+  "nonceP": "00112233445566778899aabbccddeeff",
+  "nonceM": "ffeeddccbbaa99887766554433221100",
+  "proofMac": "316364acae6b56dcd34b081a98ca6c24e2ef5f97d43b3d00fc57c3d9d4f76b8d",
+  "proofPc": "95e32dae45e0a4822729122cf44add8ea3b5c501b33beb0f2de8cb71b24abe96",
+  "session": "260288c6b6181d565ca0514d1bbb48cbb464c7ae9f7620cc0c223d9f5abd6087",
+  "pairOk": "ee9ba8d1c449d382dc5369a302e82ae505989afeffe7a07035982ef4a7ceab04",
+  "tags": [
+    {
+      "dir": "p2m",
+      "seq": 1,
+      "payload": "PING",
+      "tag": "0daed01f9e9c1e3bf0adb47e2cb596d8"
+    },
+    {
+      "dir": "m2p",
+      "seq": 1,
+      "payload": "PONG",
+      "tag": "59dde3b82368aacbfa95e59fcd6182cf"
+    },
+    {
+      "dir": "m2p",
+      "seq": 7,
+      "payload": "STATE 1 92 88 64 1",
+      "tag": "4ed374caa52c5405c18a6945185ad219"
+    },
+    {
+      "dir": "p2m",
+      "seq": 2,
+      "payload": "LOCK pc 1765432100000",
+      "tag": "b5bf78e182d5e4c453caa545865f48be"
+    }
+  ]
+}
