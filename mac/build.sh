@@ -37,7 +37,7 @@ PLIST
 
 # Version and update feed: VERSION / BUILD / UPDATE_FEED override the defaults (the release
 # workflow sets them; UPDATE_FEED is the GitHub Releases download URL, empty = no self-updating).
-VERSION="${VERSION:-2.6.2}"; BUILD="${BUILD:-21}"; UPDATE_FEED="${UPDATE_FEED:-}"
+VERSION="${VERSION:-2.7.0}"; BUILD="${BUILD:-22}"; UPDATE_FEED="${UPDATE_FEED:-}"
 sed -i '' -e "s|__VERSION__|$VERSION|" -e "s|__BUILD__|$BUILD|" -e "s|__FEED__|$UPDATE_FEED|" "$APP/Contents/Info.plist"
 
 # Sign with a fixed local certificate (made once, kept outside this repository) so macOS keeps
