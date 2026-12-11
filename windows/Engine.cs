@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace SoundBaton;
 
 /// <summary>
@@ -85,7 +87,7 @@ internal sealed class Engine : IDisposable
             RunConnect();
         };
         _link.StatusChanged += () => StateChanged?.Invoke();
-        _link.Linked += () => { _link.Send($"LOCK {LockTo} {_s.LockTime}"); _sentState = ""; };
+        _link.Linked += () => { _link.Send(string.Create(CultureInfo.InvariantCulture, $"LOCK {LockTo} {_s.LockTime}")); _sentState = ""; };
         _link.PeerStateReceived += st => { MacState = st; StateChanged?.Invoke(); };
         _link.LockReceived += (v, t) =>
         {
@@ -183,7 +185,8 @@ internal sealed class Engine : IDisposable
             {
                 var p = _lastPods != null && now - _lastPods.SeenAt < TimeSpan.FromMinutes(3) ? _lastPods : null;
                 bool playingHere = Connected && now - _lastSound < TimeSpan.FromSeconds(4);
-                var state = $"STATE {(Connected ? 1 : 0)} {p?.Left ?? -1} {p?.Right ?? -1} {p?.Case ?? -1} {(playingHere ? 1 : 0)}";
+                // Invariant: some regional settings write -1 with a Unicode minus sign.
+                var state = string.Create(CultureInfo.InvariantCulture, $"STATE {(Connected ? 1 : 0)} {p?.Left ?? -1} {p?.Right ?? -1} {p?.Case ?? -1} {(playingHere ? 1 : 0)}");
                 if (state != _sentState && _link.Send(state)) _sentState = state;
             }
 
@@ -385,7 +388,7 @@ internal sealed class Engine : IDisposable
         if (!IsLockValue(v) || v == LockTo) return;
         _s.LockTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         ApplyLock(v, "here");
-        _link?.Send($"LOCK {v} {_s.LockTime}");
+        _link?.Send(string.Create(CultureInfo.InvariantCulture, $"LOCK {v} {_s.LockTime}"));
     }
 
     private void ApplyLock(string v, string from)

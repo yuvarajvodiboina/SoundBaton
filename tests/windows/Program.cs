@@ -5,6 +5,9 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using SoundBaton;
 
+// Run under regional settings that write -1 with a Unicode minus sign: the link must not care.
+System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("sv-SE");
+
 int failed = 0, passed = 0;
 void Check(bool ok, string what) { if (ok) passed++; else { failed++; Console.WriteLine($"FAIL  {what}"); } }
 void Same(string got, string want, string what) => Check(got == want, $"{what}: got {got}, want {want}");
@@ -56,6 +59,9 @@ Same(LinkText.CleanName("Alex\u0007's\nMac"), "Alex'sMac", "control characters r
 Same(LinkText.CleanName("  "), "Mac", "empty name");
 Same(LinkText.CleanName(new string('a', 60)), new string('a', 40), "name capped at 40");
 Check(LinkText.Percent("0") == 0 && LinkText.Percent("100") == 100, "battery 0 and 100");
+Check(LinkText.TryNumber("17", out var n17) && n17 == 17 && !LinkText.TryNumber("+2", out _) && !LinkText.TryNumber(" 2", out _)
+      && !LinkText.TryNumber("-2", out _) && !LinkText.TryNumber("٢", out _), "link numbers: plain ASCII digits only");
+Check(LinkText.Percent("-1") == -1 && LinkText.Percent("−1") == -1 && LinkText.Percent("55") == 55, "battery values with any minus sign");
 Check(LinkText.Percent("101") == -1 && LinkText.Percent("-5") == -1 && LinkText.Percent("x") == -1, "bad battery values");
 
 // Releases: the real signed 2.7.0 manifest verifies; any change to it doesn't.

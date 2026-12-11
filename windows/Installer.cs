@@ -97,7 +97,7 @@ internal static class Installer
     /// </summary>
     public static string SaveDiagnostics()
     {
-        var stamp = DateTime.Now.ToString("yyyy-MM-dd-HHmm");
+        var stamp = DateTime.Now.ToString("yyyy-MM-dd-HHmm", System.Globalization.CultureInfo.InvariantCulture);
         var zip = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), $"SoundBaton-diagnostics-{stamp}.zip");
         var tmp = Path.Combine(Path.GetTempPath(), $"SoundBaton-diag-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tmp);

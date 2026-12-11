@@ -292,7 +292,11 @@ enum Log {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("SoundBaton.log")
     }()
-    static let fmt: DateFormatter = { let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"; return f }()
+    static let fmt: DateFormatter = {
+        // Fixed format whatever the Mac's region or calendar settings (e.g. a Buddhist calendar year).
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.calendar = Calendar(identifier: .gregorian)
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"; return f
+    }()
 
     private static let lock = NSLock()
 
@@ -1200,7 +1204,8 @@ enum Diagnostics {
     static func save() {
         let fm = FileManager.default
         let tmp = fm.temporaryDirectory.appendingPathComponent("SoundBaton-diag-\(UUID().uuidString)")
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd-HHmm"
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.calendar = Calendar(identifier: .gregorian)
+        f.dateFormat = "yyyy-MM-dd-HHmm"
         let desk = fm.urls(for: .desktopDirectory, in: .userDomainMask)[0]
         let zip = desk.appendingPathComponent("SoundBaton-diagnostics-\(f.string(from: Date())).zip")
         do {

@@ -30,7 +30,7 @@ internal static class LinkCrypto
     public static string Code(byte[] key)
     {
         uint v = BinaryPrimitives.ReadUInt32BigEndian(Hmac(key, "code"));
-        return (v % 1_000_000).ToString("D6");
+        return (v % 1_000_000).ToString("D6", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>New P-256 key pair; returns it and its 65-byte uncompressed public key.</summary>

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
@@ -272,7 +273,7 @@ internal sealed class MacLink : IDisposable
     }
 
     private static string Tag(byte[] session, string dir, long seq, string payload) =>
-        LinkCrypto.Hex(LinkCrypto.Hmac(session, dir, seq.ToString(), payload))[..32];
+        LinkCrypto.Hex(LinkCrypto.Hmac(session, dir, seq.ToString(CultureInfo.InvariantCulture), payload))[..32];
 
     private void Session(Stream stream, byte[] key, string via)
     {
@@ -286,7 +287,7 @@ internal sealed class MacLink : IDisposable
         // Skip anything left over from an earlier connection (old signed lines, a goodbye) before the answer.
         string first;
         do first = LinkText.ReadLineMax(reader) ?? throw new Exception("the Mac closed the connection");
-        while (first.Length == 0 || first == "BYE" || first.StartsWith("M "));
+        while (first.Length == 0 || first == "BYE" || first.StartsWith("M ", StringComparison.Ordinal));
         if (first == "UNPAIRED")
         {
             // This answer isn't signed (the Mac no longer has a key to sign it with), so anything on the
@@ -324,7 +325,7 @@ internal sealed class MacLink : IDisposable
                 try { line = LinkText.ReadLineMax(reader); } catch (IOException) { break; } catch (ObjectDisposedException) { break; }
                 if (line == null || line == "BYE") break;
                 var p = line.Split(' ', 4);
-                if (p.Length < 4 || p[0] != "M" || !long.TryParse(p[1], out var seq) || seq != recvSeq + 1
+                if (p.Length < 4 || p[0] != "M" || !LinkText.TryNumber(p[1], out var seq) || seq != recvSeq + 1
                     || !LinkCrypto.SameText(p[2], Tag(session, "m2p", seq, p[3])))
                 {
                     Log.Write("Mac link: dropped a message that failed the security check");
@@ -367,13 +368,13 @@ internal sealed class MacLink : IDisposable
             case "TAKE":            // the Mac sent the AirPods over: connect them here
                 try { TakeReceived?.Invoke(); } catch (Exception ex) { Log.Write($"take: {ex.Message}"); }
                 break;
-            case "LOCK" when a.Length >= 3 && long.TryParse(a[2], out var t):
+            case "LOCK" when a.Length >= 3 && LinkText.TryNumber(a[2], out var t):
                 LockReceived?.Invoke(a[1], t);
                 break;
             case "STATE" when a.Length >= 5:
                 PeerStateReceived?.Invoke(new PeerState(a[1] == "1", LinkText.Percent(a[2]), LinkText.Percent(a[3]), LinkText.Percent(a[4]), DateTime.UtcNow, a.Length >= 6 && a[5] == "1"));
                 break;
-            case "VIA" when a.Length >= 3 && long.TryParse(a[2], out var vt) && (a[1] == "auto" || a[1] == "wifi" || a[1] == "bluetooth"):
+            case "VIA" when a.Length >= 3 && LinkText.TryNumber(a[2], out var vt) && (a[1] == "auto" || a[1] == "wifi" || a[1] == "bluetooth"):
                 if (vt > _s.LinkViaTime)
                 {
                     _s.LinkViaTime = vt;
@@ -387,7 +388,7 @@ internal sealed class MacLink : IDisposable
                     }
                     _s.Save();
                 }
-                else if (vt < _s.LinkViaTime) Send($"VIA {_s.LinkVia} {_s.LinkViaTime}");   // ours is newer
+                else if (vt < _s.LinkViaTime) Send(string.Create(CultureInfo.InvariantCulture, $"VIA {_s.LinkVia} {_s.LinkViaTime}"));   // ours is newer
                 break;
             case "UNPAIR":
                 Log.Write("Mac link: the Mac unlinked this PC");
@@ -477,7 +478,7 @@ internal sealed class MacLink : IDisposable
         _s.LinkViaTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         _s.Save();
         Log.Write($"Mac link: connect over {via} (set here)");
-        Send($"VIA {via} {_s.LinkViaTime}");
+        Send(string.Create(CultureInfo.InvariantCulture, $"VIA {via} {_s.LinkViaTime}"));
         Task.Delay(400).ContinueWith(_ => { lock (_writeLock) { try { _conn?.Dispose(); } catch { } } _wake.Set(); });
         StatusChanged?.Invoke();
     }

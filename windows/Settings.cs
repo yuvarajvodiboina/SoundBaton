@@ -205,7 +205,8 @@ internal static class Log
                 Directory.CreateDirectory(Settings.Folder);
                 var fi = new FileInfo(FilePath);
                 if (fi.Exists && fi.Length > 512 * 1024) File.Move(FilePath, FilePath + ".old", true);
-                File.AppendAllText(FilePath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}  {message}{Environment.NewLine}");
+                File.AppendAllText(FilePath, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}  {message}{Environment.NewLine}"));
             }
         }
         catch { /* logging must never crash the app */ }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace SoundBaton;
@@ -30,5 +31,11 @@ internal static class LinkText
     }
 
     /// <summary>A battery percent from the Mac: 0-100, anything else is -1 (unknown).</summary>
-    public static int Percent(string s) => int.TryParse(s, out var v) && v is >= 0 and <= 100 ? v : -1;
+    public static int Percent(string s) =>
+        int.TryParse(s, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var v) && v is >= 0 and <= 100 ? v : -1;
+
+    /// <summary>A sequence number or time from the link: plain ASCII digits only, whatever the PC's
+    /// regional settings.</summary>
+    public static bool TryNumber(string s, out long v) =>
+        long.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out v);
 }
