@@ -243,7 +243,10 @@ internal sealed class Engine : IDisposable
                     RunConnect(auto: true);
                 }
             }
-            else if (_s.IdleDisconnectMinutes > 0 && _lastSound != DateTime.MinValue
+            // (Not while locked to this PC, or the lock would take them straight back every few
+            // minutes; and not during a call, when they're with the Mac/iPhone anyway.)
+            else if (Connected && !_inCall && LockTo != "pc"
+                     && _s.IdleDisconnectMinutes > 0 && _lastSound != DateTime.MinValue
                      && now - _lastSound > TimeSpan.FromMinutes(_s.IdleDisconnectMinutes)
                      && now - _lastAttempt > TimeSpan.FromMinutes(_s.IdleDisconnectMinutes))
             {
