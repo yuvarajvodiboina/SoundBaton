@@ -109,6 +109,33 @@ enum LinkKeys {
     }
 }
 
+/// Only computers on the local network may reach the link over Wi-Fi: private, link-local and
+/// loopback addresses (and 100.64/10, used by carrier NAT and VPNs such as Tailscale). Anything
+/// else is dropped before it can ask to link or even learn this Mac's name. (Bluetooth needs no
+/// check: it only reaches a few metres.)
+enum LocalNetwork {
+    static func allows(_ ip: [UInt8]) -> Bool {
+        if ip.count == 4 {
+            let (a, b) = (ip[0], ip[1])
+            return a == 10 || a == 127 || (a == 172 && b & 0xF0 == 16) || (a == 192 && b == 168)
+                || (a == 169 && b == 254) || (a == 100 && b & 0xC0 == 64)
+        }
+        guard ip.count == 16 else { return false }
+        if ip[0..<10].allSatisfy({ $0 == 0 }) && ip[10] == 0xFF && ip[11] == 0xFF { return allows(Array(ip[12...])) }  // ::ffff:a.b.c.d
+        if ip[0..<15].allSatisfy({ $0 == 0 }) && ip[15] == 1 { return true }       // ::1
+        return ip[0] & 0xFE == 0xFC || (ip[0] == 0xFE && ip[1] & 0xC0 == 0x80)       // fc00::/7, fe80::/10
+    }
+
+    static func allows(_ endpoint: NWEndpoint) -> Bool {
+        guard case .hostPort(let host, _) = endpoint else { return false }
+        switch host {
+        case .ipv4(let a): return allows([UInt8](a.rawValue))
+        case .ipv6(let a): return allows([UInt8](a.rawValue))
+        default: return false
+        }
+    }
+}
+
 /// playing = the PC is playing sound through the AirPods right now.
 struct PeerState { let hasAirPods: Bool; let left: Int?; let right: Int?; let caseLevel: Int?; let at: Date; var playing = false }
 
@@ -236,7 +263,7 @@ final class PCLink {
     // MARK: Connections
 
     private func accept(_ c: NWConnection) {
-        guard conns.count < 8 else { c.cancel(); return }
+        guard conns.count < 8, LocalNetwork.allows(c.endpoint) else { c.cancel(); return }
         let w = TCPWire(c)
         register(w)
         c.stateUpdateHandler = { [weak self] st in
@@ -501,7 +528,8 @@ final class PCLink {
                 let n = withUnsafeMutablePointer(to: &from) {
                     $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { recvfrom(fd, &buf, buf.count, 0, $0, &len) }
                 }
-                guard n > 0, String(decoding: buf[0..<n], as: UTF8.self).hasPrefix("SOUNDBATON-DISCOVER2") else { continue }
+                guard n > 0, String(decoding: buf[0..<n], as: UTF8.self).hasPrefix("SOUNDBATON-DISCOVER2"),
+                      LocalNetwork.allows(withUnsafeBytes(of: from.sin_addr.s_addr) { [UInt8]($0) }) else { continue }
                 _ = withUnsafePointer(to: &from) {
                     $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { sendto(fd, reply, reply.count, 0, $0, len) }
                 }

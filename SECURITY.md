@@ -21,10 +21,12 @@ on this repository, not in a public issue.
 - **Limits:** connections that don't prove themselves within 15 seconds are closed, lines are
   capped at 16 KB, at most 8 connections are open at once, and only one link request is shown at a
   time (20 seconds' pause after you decline one).
+- **Local network only:** over Wi-Fi the Mac answers discovery and accepts connections only from
+  private, link-local and loopback addresses (and 100.64.0.0/10, used by VPNs such as Tailscale).
 
 ## What someone nearby can still see or do
 
-- Discovery isn't secret: anyone on the same network or in Bluetooth range can see that SoundBaton
+- Discovery isn't secret: anyone on your local network or in Bluetooth range can see that SoundBaton
   is running and your Mac's name.
 - Someone on your network can send a link request. It shows on your Mac, and nothing happens unless
   you click **Link**, so only click it when you started linking on your own PC and the codes match.
