@@ -64,6 +64,13 @@ internal sealed class Engine : IDisposable
     public Engine(Settings settings)
     {
         _s = settings;
+        if (!string.IsNullOrEmpty(_s.PendingUnmute))
+        {
+            // Closed mid-switch last time: give the speakers their sound back.
+            BluetoothAudio.Unmute(_s.PendingUnmute);
+            Log.Write("unmuted the speakers muted for a switch before SoundBaton last closed");
+            _s.PendingUnmute = ""; _s.Save();
+        }
         _ble = new AirPodsBle { MinRssi = settings.MinSignalDbm };
         _ble.StatusReceived += OnPodStatus;
         _ble.Start();
@@ -272,12 +279,14 @@ internal sealed class Engine : IDisposable
             string? muted = auto && _s.MuteSpeakersWhileSwitching && output is { Worn: false } ? BluetoothAudio.MuteDefaultOutput() : null;
             int unmuted = 0;
             _pendingMute = muted;
+            if (muted != null) { _s.PendingUnmute = muted; _s.Save(); }
             void UnmuteOnce()
             {
                 if (muted != null && Interlocked.Exchange(ref unmuted, 1) == 0)
                 {
                     BluetoothAudio.Unmute(muted);
                     Interlocked.CompareExchange(ref _pendingMute, null, muted);
+                    _s.PendingUnmute = ""; _s.Save();
                 }
             }
             if (muted != null) Task.Delay(5000).ContinueWith(_ => UnmuteOnce());
@@ -564,7 +573,7 @@ internal sealed class Engine : IDisposable
     {
         // Quitting (or being replaced by an update) mid-switch: never leave the speakers muted.
         var m = Interlocked.Exchange(ref _pendingMute, null);
-        if (m != null) { BluetoothAudio.Unmute(m); Log.Write("unmuted the speakers on the way out"); }
+        if (m != null) { BluetoothAudio.Unmute(m); _s.PendingUnmute = ""; _s.Save(); Log.Write("unmuted the speakers on the way out"); }
         _timer.Dispose();
         _ble.Dispose();
         _link?.Dispose();

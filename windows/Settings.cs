@@ -75,6 +75,10 @@ internal sealed class Settings
     /// <summary>Optional fixed address of the Mac (e.g. "192.168.1.20"); empty = find it automatically.</summary>
     public string MacHost { get; set; } = "";
 
+    /// <summary>Speakers muted for a switch and not yet unmuted (endpoint id). If SoundBaton was closed
+    /// in those few seconds (crash, sign-out), the next start unmutes them.</summary>
+    public string PendingUnmute { get; set; } = "";
+
     /// <summary>Show the battery card when the case is opened nearby.</summary>
     public bool BatteryPopup { get; set; } = true;
 
