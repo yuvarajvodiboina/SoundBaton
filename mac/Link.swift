@@ -391,6 +391,9 @@ final class PCLink {
             }
             x.session = LinkCrypto.hmac(key, "session", x.nonceP, x.nonceM)
             conns[id] = x
+            // The PC only keeps one connection: an older session from it is dead (sleep, new network)
+            // and would otherwise linger until TCP gives up, doubling every message and the peer count.
+            for (other, o) in conns where other != id && o.pcId == x.pcId && o.session != nil { drop(o.conn) }
             Log.write("PC link: \(x.name) connected over \(c.via)")
             publish()
             DispatchQueue.main.async { self.onLinked() }
