@@ -42,6 +42,12 @@ internal static class BluetoothAudio
     private static IMMDeviceEnumerator NewEnumerator() => (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
 
     /// <summary>All Bluetooth audio output endpoints Windows knows about (connected or not).</summary>
+    /// <summary>The one of <paramref name="names"/> that SoundBaton manages for this setting: the exact
+    /// name if there is one, else the first that contains it (same rule as <see cref="Find"/>).</summary>
+    public static string? Managed(IEnumerable<string> names, string setting) =>
+        names.FirstOrDefault(n => n.Equals(setting, StringComparison.OrdinalIgnoreCase))
+        ?? names.FirstOrDefault(n => n.Contains(setting, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Names of the paired AirPods (every generation). Not Beats, not other brands.</summary>
     public static List<string> ListAirPods()
     {
@@ -178,6 +184,9 @@ internal static class BluetoothAudio
         var all = ListEndpoints().Where(e =>
             e.Name.Contains(namePattern, StringComparison.OrdinalIgnoreCase) ||
             e.DeviceName.Contains(namePattern, StringComparison.OrdinalIgnoreCase)).ToList();
+        // "AirPods" also matches "AirPods Pro": a device with exactly this name comes first.
+        var exact = all.Where(e => e.DeviceName.Equals(namePattern, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (exact.Count > 0) all = exact;
         return all.FirstOrDefault(e => !e.IsHandsFree) ?? all.FirstOrDefault();
     }
 

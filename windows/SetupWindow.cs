@@ -161,15 +161,16 @@ internal sealed class SetupWindow : Window
             List<string> names;
             try { names = BluetoothAudio.ListAirPods(); }
             catch { names = new(); }
-            if (names.Count > 0 && !names.Any(n => n.Contains(_s.DeviceName, StringComparison.OrdinalIgnoreCase)))
+            if (names.Count > 0 && BluetoothAudio.Managed(names, _s.DeviceName) == null)
             {
                 _s.DeviceName = names[0];
                 _s.Save();
             }
             if (names.Count == 0) list.Children.Add(CardBox(Caption("No AirPods are paired with this PC yet. SoundBaton is made for AirPods only: every generation, including AirPods Pro and AirPods Max. Beats and other headphones aren't supported.")));
+            var managed = BluetoothAudio.Managed(names, _s.DeviceName);
             foreach (var n in names)
             {
-                bool on = n.Contains(_s.DeviceName, StringComparison.OrdinalIgnoreCase);
+                bool on = n == managed;
                 var card = SettingCard(IcHeadphones, n, on ? "Selected" : "", Icon(on ? IcCheck : "", 14, Accent));
                 card.Cursor = Cursors.Hand;
                 card.BorderBrush = on ? Accent : CardStroke;

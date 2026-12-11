@@ -301,9 +301,10 @@ internal sealed class AppWindow : Window
             try { names = BluetoothAudio.ListAirPods(); }
             catch { names = new(); }
             if (names.Count == 0) list.Children.Add(CardBox(Caption("No AirPods are paired with this PC yet. SoundBaton is made for AirPods only: every generation, including AirPods Pro and AirPods Max. Beats and other headphones aren't supported.")));
+            var managed = BluetoothAudio.Managed(names, _s.DeviceName);
             foreach (var n in names)
             {
-                bool on = n.Equals(_s.DeviceName, StringComparison.OrdinalIgnoreCase) || n.Contains(_s.DeviceName, StringComparison.OrdinalIgnoreCase);
+                bool on = n == managed;
                 var check = Icon(on ? IcCheck : "", 16, Accent); check.Width = 40; check.TextAlignment = TextAlignment.Center;
                 var card = SettingCard(IcHeadphones, n, on ? "SoundBaton manages these" : "", check);
                 card.Cursor = Cursors.Hand;
