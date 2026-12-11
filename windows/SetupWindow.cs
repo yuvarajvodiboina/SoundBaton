@@ -58,10 +58,12 @@ internal sealed class SetupWindow : Window
         root.Children.Add(footer);
         Content = root;
 
-        _engine.StateChanged += () => Dispatcher.BeginInvoke(() => _refresh());
+        Action onState = () => Dispatcher.BeginInvoke(() => _refresh());
+        _engine.StateChanged += onState;
         _timer.Tick += (_, _) => _refresh();
         _timer.Start();
-        Closed += (_, _) => _timer.Stop();
+        // Each run of the setup guide is a new window: let go of the engine when it closes.
+        Closed += (_, _) => { _timer.Stop(); _engine.StateChanged -= onState; };
         Go(0);
     }
 
