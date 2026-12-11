@@ -61,8 +61,10 @@ enum LinkCrypto {
 /// signature, so every update of a build that isn't signed with an Apple Developer ID would show an
 /// "allow access?" prompt and stall the link until someone answered it.
 enum LinkKeys {
+    /// Tests keep their keys in a folder of their own.
+    nonisolated(unsafe) static var folderOverride: URL?
     private static var folder: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        folderOverride ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("SoundBaton/link-keys", isDirectory: true)
     }
     private static func file(_ pcId: String) -> URL {
@@ -142,7 +144,9 @@ struct PeerState { let hasAirPods: Bool; let left: Int?; let right: Int?; let ca
 struct PairRequest: Identifiable, Equatable { let id: String; let pcName: String; let code: String }
 
 final class PCLink {
-    static let udpPort: UInt16 = 47820, tcpPort: UInt16 = 47821
+    static let udpPort: UInt16 = 47820
+    let tcpPort: UInt16
+    private let defaults: UserDefaults
 
     private struct Conn {
         let conn: LinkWire
@@ -180,8 +184,11 @@ final class PCLink {
     var onPairRequest: (PairRequest, @escaping (Bool) -> Void) -> Void = { _, a in a(false) }
     var onPairRequestGone: (String) -> Void = { _ in }
 
-    init() {
-        let d = UserDefaults.standard
+    /// The app uses the defaults; tests pass their own settings store and port.
+    init(defaults: UserDefaults = .standard, tcpPort: UInt16 = 47821) {
+        self.defaults = defaults
+        self.tcpPort = tcpPort
+        let d = defaults
         if let id = d.string(forKey: "macId") { macId = id } else { macId = LinkCrypto.random(8); d.set(macId, forKey: "macId") }
         macName = Host.current().localizedName ?? "Mac"
         pairedPCs = d.dictionary(forKey: "pairedPCs") as? [String: String] ?? [:]
@@ -189,18 +196,18 @@ final class PCLink {
 
     private var pairedSnapshot: [String: String] = [:]          // q copy of pairedPCs
 
-    func start() {
+    func start(discovery: Bool = true, bluetooth: Bool = true) {
         q.sync { pairedSnapshot = pairedPCs }
         for id in pairedPCs.keys { LinkKeys.prefetch(id) }      // read keys now, off the link queue
-        startDiscoveryResponder()
-        q.async { self.startBluetooth() }
+        if discovery { startDiscoveryResponder() }
+        if bluetooth { q.async { self.startBluetooth() } }
         do {
-            let l = try NWListener(using: .tcp, on: NWEndpoint.Port(rawValue: Self.tcpPort)!)
+            let l = try NWListener(using: .tcp, on: NWEndpoint.Port(rawValue: tcpPort)!)
             l.newConnectionHandler = { [weak self] c in self?.accept(c) }
             l.stateUpdateHandler = { st in if case .failed(let e) = st { Log.write("PC link: listener failed: \(e)") } }
             l.start(queue: q)
             listener = l
-        } catch { Log.write("PC link: can't listen on \(Self.tcpPort): \(error)") }
+        } catch { Log.write("PC link: can't listen on \(tcpPort): \(error)") }
         let t = DispatchSource.makeTimerSource(queue: q)
         t.schedule(deadline: .now() + 10, repeating: 10)
         t.setEventHandler { [weak self] in self?.sendNow("PING") }
@@ -255,7 +262,7 @@ final class PCLink {
         let snap = pairedSnapshot
         DispatchQueue.main.async {
             self.pairedPCs = snap
-            UserDefaults.standard.set(snap, forKey: "pairedPCs")
+            self.defaults.set(snap, forKey: "pairedPCs")
             self.onChange()
         }
     }
@@ -442,7 +449,7 @@ final class PCLink {
                     let snap = self.pairedSnapshot
                     DispatchQueue.main.async {
                         self.pairedPCs = snap
-                        UserDefaults.standard.set(snap, forKey: "pairedPCs")
+                        self.defaults.set(snap, forKey: "pairedPCs")
                         self.onChange()
                     }
                     Log.write("PC link: linked with \(req.pcName)")
@@ -514,7 +521,7 @@ final class PCLink {
 
     /// Answers "SOUNDBATON-DISCOVER2" broadcasts so the PC can find this Mac without any setup.
     private func startDiscoveryResponder() {
-        let reply = Array("SOUNDBATON-MAC2 \(PCLink.tcpPort) \(macId) \(Data(macName.utf8).base64EncodedString())".utf8)
+        let reply = Array("SOUNDBATON-MAC2 \(tcpPort) \(macId) \(Data(macName.utf8).base64EncodedString())".utf8)
         Thread.detachNewThread {
             let fd = socket(AF_INET, SOCK_DGRAM, 0)
             var one: Int32 = 1
