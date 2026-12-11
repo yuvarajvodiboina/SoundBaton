@@ -105,7 +105,7 @@ internal static class Installer
         {
             void Copy(string src, string name) { try { if (File.Exists(src)) File.Copy(src, Path.Combine(tmp, name), true); } catch { } }
             Copy(Log.FilePath, "SoundBaton.log");
-            Copy(Log.FilePath + ".1", "SoundBaton.old.log");
+            Copy(Log.FilePath + ".old", "SoundBaton.old.log");
             try
             {
                 var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Settings.FilePath))!.AsObject();
