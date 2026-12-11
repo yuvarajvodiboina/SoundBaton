@@ -69,19 +69,6 @@ internal sealed class Updater : IDisposable
                 return;
             }
             if (file.Contains('/') || file.Contains('\\') || file.Length == 0) { Set("Update info was unreadable."); return; }
-            // The new version may need a newer .NET: never install one this PC can't start.
-            if (win.TryGetProperty("dotnet", out var dn) && dn.TryGetInt32(out var major) && !ReleaseCheck.HasDesktopRuntime(major))
-            {
-                Log.Write($"update: SoundBaton {latest} needs the .NET {major} Desktop Runtime, which isn't installed");
-                Set($"SoundBaton {latest} needs the .NET {major} Desktop Runtime. Install it from dotnet.microsoft.com, then check again.");
-                if (!manual && _s.LastRuntimeNotice != major)
-                {
-                    _s.LastRuntimeNotice = major; _s.Save();
-                    Notify?.Invoke($"A new SoundBaton is ready, but it needs the .NET {major} Desktop Runtime first.");
-                }
-                return;
-            }
-
             Set($"Downloading SoundBaton {latest}…");
             var bytes = await http.GetByteArrayAsync(Feed + file);
             if (!Convert.ToHexString(SHA256.HashData(bytes)).Equals(hash, StringComparison.OrdinalIgnoreCase))

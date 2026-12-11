@@ -7,14 +7,10 @@ set -euo pipefail
 VERSION="$1"; DIR="$2"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
-# The .NET major version SoundBaton.exe runs on (from the project file). A PC without that runtime
-# is told to install it instead of getting an update that can't start.
-DOTNET="$(sed -n 's/.*<TargetFramework>net\([0-9]*\)\..*/\1/p' "$HERE/../windows/SoundBaton.csproj")"
-[ -n "$DOTNET" ] || { echo "couldn't read the .NET version from SoundBaton.csproj" >&2; exit 1; }
 cat > "$DIR/latest.json" <<JSON
 {
   "version": "$VERSION",
-  "windows": { "file": "SoundBaton.exe", "sha256": "$(sha "$DIR/SoundBaton.exe")", "dotnet": $DOTNET },
+  "windows": { "file": "SoundBaton.exe", "sha256": "$(sha "$DIR/SoundBaton.exe")" },
   "mac": { "file": "SoundBaton-mac.zip", "sha256": "$(sha "$DIR/SoundBaton-mac.zip")" }
 }
 JSON

@@ -102,9 +102,7 @@ switches between the AirPods and the PC speakers.
 
 Release builds check for a new version a couple of minutes after starting and then every few hours.
 They install it when you're not listening to anything, then restart. Every update is checked
-against SoundBaton's signing key before it's installed (see [SECURITY.md](../SECURITY.md)). If a new
-Windows version needs a newer .NET Desktop Runtime than your PC has, SoundBaton says so and waits for
-you to install it, rather than installing a version that can't start.
+against SoundBaton's signing key before it's installed (see [SECURITY.md](../SECURITY.md)).
 
 Turn this off, or check by hand, under **About › Updates** on the Mac and **Help & about › Updates**
 on Windows. Builds you make yourself from source don't update.

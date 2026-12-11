@@ -2,25 +2,11 @@ using System.Security.Cryptography;
 
 namespace SoundBaton;
 
-/// <summary>Checks for updates that need no app state: the release signature and the .NET runtime.</summary>
+/// <summary>Checks the release signature on update info.</summary>
 internal static class ReleaseCheck
 {
     // Public half of the release signing key (tools/release-sign.swift). Raw X||Y, base64.
     public const string PublicKey = "kif98H67u2Zpsa8uws/AudHXNoLT00qrMMUfRDu+nNZJitmrvud8OffDgOpvU13wEPATCZAAjxZkvTG3Ana54A==";
-
-    /// <summary>True when the .NET Desktop Runtime with this major version is installed.</summary>
-    public static bool HasDesktopRuntime(int major)
-    {
-        if (Environment.Version.Major == major) return true;
-        foreach (var root in new[] { Environment.GetEnvironmentVariable("DOTNET_ROOT"),
-                     Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet") })
-        {
-            if (string.IsNullOrEmpty(root)) continue;
-            var dir = Path.Combine(root, "shared", "Microsoft.WindowsDesktop.App");
-            try { if (Directory.Exists(dir) && Directory.EnumerateDirectories(dir, $"{major}.*").Any()) return true; } catch { }
-        }
-        return false;
-    }
 
     public static bool Verify(byte[] data, string sigB64)
     {

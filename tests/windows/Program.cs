@@ -71,8 +71,6 @@ Check(ReleaseCheck.Verify(manifest, sig), "signed manifest verifies");
 var tampered = (byte[])manifest.Clone(); tampered[^5] ^= 1;
 Check(!ReleaseCheck.Verify(tampered, sig), "changed manifest refused");
 Check(!ReleaseCheck.Verify(manifest, "not base64!"), "garbage signature refused");
-Check(ReleaseCheck.HasDesktopRuntime(Environment.Version.Major), "runtime we run on counts as installed");
-Check(!ReleaseCheck.HasDesktopRuntime(99), "missing runtime detected");
 
 Console.WriteLine($"{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;
