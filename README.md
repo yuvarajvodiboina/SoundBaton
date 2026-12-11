@@ -33,7 +33,7 @@ Download the latest release:
 
 | | File | Needs |
 |---|---|---|
-| Windows | `SoundBaton.exe` | Windows 10 (1809) or 11, x64, [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) |
+| Windows | `SoundBaton.exe` | Windows 10 (1809) or 11, x64, [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) |
 | Mac | `SoundBaton-mac.zip` | macOS 26 or later |
 
 **Windows:** run `SoundBaton.exe`. It installs itself for your user (no admin), adds a Start menu
@@ -54,7 +54,7 @@ troubleshooting and uninstalling.
 
 - **Mac:** a menu bar app (Swift, SwiftUI, IOBluetooth, CoreAudio). It watches which apps play
   sound and connects the AirPods when this Mac starts playing.
-- **Windows:** a tray app (.NET 8, WPF). It measures each app's audio level, connects the AirPods
+- **Windows:** a tray app (.NET 10, WPF). It measures each app's audio level, connects the AirPods
   through the Windows Bluetooth audio stack and reads their battery from Bluetooth LE broadcasts.
 - **The link:** the PC connects to the Mac over Bluetooth LE (GATT) or the local network (UDP
   discovery on 47820, TCP 47821). Linking uses a 6-digit code; every message after that is signed
@@ -63,7 +63,7 @@ troubleshooting and uninstalling.
 ## Build from source
 
 ```bash
-# Windows (works on Windows, or on a Mac with the .NET 8 SDK)
+# Windows (works on Windows, or on a Mac with the .NET 10 SDK)
 dotnet publish windows/SoundBaton.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o dist/windows
 
 # Mac (Xcode 26 command line tools)
