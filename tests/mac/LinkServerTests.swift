@@ -61,6 +61,17 @@ final class TestPC {
     }
 }
 
+/// Settings kept in memory only, so tests never write to macOS preferences.
+final class MemoryDefaults: UserDefaults, @unchecked Sendable {
+    private var store: [String: Any] = [:]
+    private let lock = NSLock()
+    override func object(forKey k: String) -> Any? { lock.withLock { store[k] } }
+    override func set(_ v: Any?, forKey k: String) { lock.withLock { store[k] = v } }
+    override func removeObject(forKey k: String) { lock.withLock { store[k] = nil } }
+    override func string(forKey k: String) -> String? { object(forKey: k) as? String }
+    override func dictionary(forKey k: String) -> [String: Any]? { object(forKey: k) as? [String: Any] }
+}
+
 /// What the PC side computes while pairing: same formula as windows/LinkCrypto.DeriveKey.
 func pcPairKey(_ pc: P256.KeyAgreement.PrivateKey, macPub: Data) -> Data {
     let mac = try! P256.KeyAgreement.PublicKey(x963Representation: macPub)
@@ -100,18 +111,10 @@ func onMain<T>(_ f: @escaping () -> T) -> T {
 }
 
 func runLinkServerTests() {
-    let suite = "soundbaton-link-tests-\(getpid())"
-    let defaults = UserDefaults(suiteName: suite)!
-    let keys = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+    let defaults = MemoryDefaults(suiteName: nil)!
+    let keys = FileManager.default.temporaryDirectory.appendingPathComponent("soundbaton-link-tests-\(getpid())")
     LinkKeys.folderOverride = keys
-    defer {
-        defaults.removePersistentDomain(forName: suite)
-        CFPreferencesAppSynchronize(suite as CFString)
-        let plist = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Preferences/\(suite).plist")
-        try? FileManager.default.removeItem(at: plist)          // removing the domain leaves an empty file
-        try? FileManager.default.removeItem(at: keys)
-    }
+    defer { try? FileManager.default.removeItem(at: keys) }
 
     let port = UInt16(40000 + Int(getpid()) % 20000)
     let link = PCLink(defaults: defaults, tcpPort: port)
