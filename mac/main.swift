@@ -298,9 +298,17 @@ enum Log {
 
     /// Thread-safe: the link queue and the main thread both log, and two unlocked writers
     /// overwrite each other's lines.
+    /// The previous log, kept when the current one passes 512 KB (same as the PC).
+    static var oldURL: URL { url.deletingPathExtension().appendingPathExtension("old.log") }
+
     static func write(_ s: String) {
         lock.lock(); defer { lock.unlock() }
         let line = "\(fmt.string(from: Date()))  \(s)\n"
+        let fm = FileManager.default
+        if let size = (try? fm.attributesOfItem(atPath: url.path))?[.size] as? Int, size > 512 * 1024 {
+            try? fm.removeItem(at: oldURL)
+            try? fm.moveItem(at: url, to: oldURL)
+        }
         if let h = try? FileHandle(forWritingTo: url) {
             h.seekToEndOfFile(); h.write(line.data(using: .utf8)!); try? h.close()
         } else {
@@ -1182,6 +1190,7 @@ enum Diagnostics {
         do {
             try fm.createDirectory(at: tmp, withIntermediateDirectories: true)
             try? fm.copyItem(at: Log.url, to: tmp.appendingPathComponent("SoundBaton.log"))
+            try? fm.copyItem(at: Log.oldURL, to: tmp.appendingPathComponent("SoundBaton.old.log"))
             if let d = UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "local.soundbaton.mac") {
                 let text = d.keys.sorted().map { "\($0) = \(d[$0]!)" }.joined(separator: "\n")
                 try text.write(to: tmp.appendingPathComponent("settings.txt"), atomically: true, encoding: .utf8)
