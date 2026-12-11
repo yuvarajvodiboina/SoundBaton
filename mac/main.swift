@@ -441,7 +441,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         get { defaults.double(forKey: "lockTime") }
         set { defaults.set(newValue, forKey: "lockTime") }
     }
-    private var lockRetryAt = Date.distantFuture
+    private var lockRetryAt = Date().addingTimeInterval(5)   // a lock saved before a restart applies again
     private var triggerSeconds: Double {
         let v = defaults.double(forKey: "switchDelaySeconds"); return v > 0 ? v : 0.25
     }
