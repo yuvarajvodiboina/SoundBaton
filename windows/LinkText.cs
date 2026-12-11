@@ -1,0 +1,34 @@
+using System.Text;
+
+namespace SoundBaton;
+
+/// <summary>Text handling for the Mac link: nothing the other side sends can overflow or garble the PC.</summary>
+internal static class LinkText
+{
+    /// <summary>
+    /// ReadLine with a 16 KB cap: nothing the other side sends (or something pretending to be the
+    /// Mac) can make this PC buffer an endless line. Returns null at the end of the stream.
+    /// </summary>
+    public static string? ReadLineMax(TextReader r, int max = 16384)
+    {
+        var sb = new StringBuilder();
+        while (true)
+        {
+            int c = r.Read();
+            if (c < 0) return sb.Length == 0 ? null : sb.ToString();
+            if (c == '\n') return sb.ToString().TrimEnd('\r');
+            if (sb.Length >= max) throw new IOException("line too long from the Mac");
+            sb.Append((char)c);
+        }
+    }
+
+    /// <summary>A Mac name received over the network, made safe to show: no control characters, 40 chars max.</summary>
+    public static string CleanName(string? n)
+    {
+        var t = new string((n ?? "").Where(ch => !char.IsControl(ch)).ToArray()).Trim();
+        return t.Length == 0 ? "Mac" : t.Length > 40 ? t[..40] : t;
+    }
+
+    /// <summary>A battery percent from the Mac: 0-100, anything else is -1 (unknown).</summary>
+    public static int Percent(string s) => int.TryParse(s, out var v) && v is >= 0 and <= 100 ? v : -1;
+}
