@@ -56,18 +56,11 @@ enum LinkCrypto {
     }
 }
 
-/// Pairing keys, one Keychain item per PC.
 /// The PC link keys. Kept in a file only this user can read (~/Library/Application Support/
-/// SoundBaton/link-keys), not the Keychain: the Keychain ties each item to the exact app signature,
-/// so every update of a build that isn't signed with an Apple Developer ID showed an "allow access?"
-/// prompt and stalled the link until someone answered it. Keys saved by older versions in the
-/// Keychain are moved over once.
+/// SoundBaton/link-keys/<pcId>.key), not the Keychain: the Keychain ties each item to the exact app
+/// signature, so every update of a build that isn't signed with an Apple Developer ID would show an
+/// "allow access?" prompt and stall the link until someone answered it.
 enum LinkKeys {
-    private static let service = "SoundBaton PC link"          // old Keychain location (migration only)
-    private static func query(_ pcId: String) -> [CFString: Any] {
-        [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: pcId]
-    }
-
     private static var folder: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("SoundBaton/link-keys", isDirectory: true)
@@ -89,66 +82,30 @@ enum LinkKeys {
         } catch { Log.write("PC link: couldn't save the link key (\(error.localizedDescription))"); return false }
     }
 
-    static func save(_ key: Data, for pcId: String) {
-        lock.lock(); cache[pcId] = key; known[pcId] = nil; lock.unlock()
-        if !writeFile(key, pcId) { Log.write("PC link: link key kept in memory only") }
-        SecItemDelete(query(pcId) as CFDictionary)              // no stale Keychain copy
-    }
-
-    enum Result { case key(Data), missing, unavailable(OSStatus) }
     private static var cache: [String: Data] = [:]
     private static let lock = NSLock()
-    private static var fetching: Set<String> = []
-    private static var known: [String: Result] = [:]
 
-    /// Never blocks. `.missing` only when there's really no key for this PC; never unlink over anything else.
-    static func read(_ pcId: String) -> Result {
+    static func save(_ key: Data, for pcId: String) {
+        lock.lock(); cache[pcId] = key; lock.unlock()
+        if !writeFile(key, pcId) { Log.write("PC link: link key kept in memory only") }
+    }
+
+    /// The key for this PC, or nil when there's none (it has to link again).
+    static func load(_ pcId: String) -> Data? {
         lock.lock()
-        if let k = cache[pcId] { lock.unlock(); return .key(k) }
+        if let k = cache[pcId] { lock.unlock(); return k }
         lock.unlock()
-        if let d = try? Data(contentsOf: file(pcId)), !d.isEmpty {
-            lock.lock(); cache[pcId] = d; lock.unlock()
-            return .key(d)
-        }
-        // Not in a file yet: an older version may have it in the Keychain. Move it over in the
-        // background (that one read may still need an "allow access?" answer, once).
-        lock.lock()
-        if let r = known.removeValue(forKey: pcId) { lock.unlock(); return r }
-        let start = fetching.insert(pcId).inserted
-        lock.unlock()
-        if start { migrate(pcId) }
-        return .unavailable(errSecInteractionNotAllowed)
+        guard let d = try? Data(contentsOf: file(pcId)), !d.isEmpty else { return nil }
+        lock.lock(); cache[pcId] = d; lock.unlock()
+        return d
     }
 
     /// Kept for callers that warm the cache at launch.
-    static func prefetch(_ pcId: String) { _ = read(pcId) }
+    static func prefetch(_ pcId: String) { _ = load(pcId) }
 
-    private static func migrate(_ pcId: String) {
-        DispatchQueue.global(qos: .userInitiated).async {
-            var q = query(pcId)
-            q[kSecReturnData] = true
-            q[kSecMatchLimit] = kSecMatchLimitOne
-            var out: CFTypeRef?
-            let r = SecItemCopyMatching(q as CFDictionary, &out)
-            var moved: Data?
-            lock.lock()
-            fetching.remove(pcId)
-            if r == errSecSuccess, let d = out as? Data { cache[pcId] = d; moved = d }
-            else if r == errSecItemNotFound { known[pcId] = .missing }
-            else { Log.write("PC link: couldn't read the old link key from the Keychain (\(r))") }
-            lock.unlock()
-            if let d = moved, writeFile(d, pcId) {
-                SecItemDelete(query(pcId) as CFDictionary)
-                Log.write("PC link: moved the link key out of the Keychain")
-            }
-        }
-    }
-
-    static func load(_ pcId: String) -> Data? { if case .key(let k) = read(pcId) { return k }; return nil }
     static func delete(_ pcId: String) {
-        lock.lock(); cache[pcId] = nil; known[pcId] = nil; lock.unlock()
+        lock.lock(); cache[pcId] = nil; lock.unlock()
         try? FileManager.default.removeItem(at: file(pcId))
-        SecItemDelete(query(pcId) as CFDictionary)
     }
 }
 
@@ -389,17 +346,9 @@ final class PCLink {
                 raw(c, "UNPAIRED") { self.q.async { self.drop(c) } }
                 return
             }
-            let key: Data
-            switch LinkKeys.read(p[1]) {
-            case .key(let k): key = k
-            case .missing:
-                Log.write("PC link: no Keychain key for \(pairedSnapshot[p[1]] ?? "a PC"); it has to link again")
+            guard let key = LinkKeys.load(p[1]) else {
+                Log.write("PC link: no link key for \(pairedSnapshot[p[1]] ?? "a PC"); it has to link again")
                 raw(c, "UNPAIRED") { self.q.async { self.drop(c) } }
-                return
-            case .unavailable(let r):
-                // Key still being read (maybe behind an "allow access?" prompt): drop, the PC retries.
-                if r != errSecInteractionNotAllowed { Log.write("PC link: couldn't read the link key from the Keychain (\(r)); will retry") }
-                drop(c)
                 return
             }
             x.pcId = p[1]; x.nonceP = p[2]; x.nonceM = LinkCrypto.random(16); x.key = key

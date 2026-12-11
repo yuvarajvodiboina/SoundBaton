@@ -1186,7 +1186,7 @@ app.run()
 // MARK: Diagnostics
 
 /// "Save diagnostics": a zip on the Desktop with the log, SoundBaton's settings (no keys: those live in
-/// the Keychain) and basic system info, then shows it in Finder.
+/// their own private files) and basic system info, then shows it in Finder.
 enum Diagnostics {
     static func save() {
         let fm = FileManager.default
