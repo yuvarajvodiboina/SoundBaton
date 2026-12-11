@@ -143,7 +143,7 @@ before you share it: the log contains your device names. Attach it to an issue.
   ```
 
   ```bash
-  rm -rf ~/Library/Application\ Support/SoundBaton ~/Library/Logs/SoundBaton.log
+  rm -rf ~/Library/Application\ Support/SoundBaton ~/Library/Logs/SoundBaton.log ~/Library/Logs/SoundBaton.old.log
   ```
 
 Unlink first if you want the other computer to forget this one. Unlinking while both computers
