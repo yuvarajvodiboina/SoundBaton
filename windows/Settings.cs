@@ -50,7 +50,7 @@ internal sealed class Settings
     public List<string> IgnoredApps { get; set; } = new();
     /// <summary>Last time the Mac link was up (UTC), to say "offline since".</summary>
     public DateTime MacLastSeen { get; set; }
-    /// <summary>Notice when an AirPod or the case gets low (10%).</summary>
+    /// <summary>Notice when an AirPod gets low (10%).</summary>
     public bool LowBatteryAlert { get; set; } = true;
     /// <summary>Download and install new versions by itself (signed releases only).</summary>
     public bool AutoUpdate { get; set; } = true;
@@ -98,7 +98,12 @@ internal sealed class Settings
             if (File.Exists(FilePath))
                 s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), Json);
         }
-        catch (Exception ex) { Log.Write($"settings load failed: {ex.Message}"); }
+        catch (Exception ex)
+        {
+            // Keep the unreadable file for a bug report instead of overwriting it with defaults.
+            Log.Write($"settings load failed: {ex.Message}");
+            try { File.Copy(FilePath, FilePath + ".bad", true); } catch { }
+        }
         s ??= new Settings();
         if (string.IsNullOrEmpty(s.PcId)) s.PcId = LinkCrypto.NewId();
         s.Save();
@@ -114,7 +119,11 @@ internal sealed class Settings
             try
             {
                 Directory.CreateDirectory(Folder);
-                File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Json));
+                // Write a temp file, then swap it in: a crash or power cut mid-save can't leave a
+                // half-written settings.json (which would lose the Mac link and setup).
+                var tmp = FilePath + ".tmp";
+                File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
+                File.Move(tmp, FilePath, true);
             }
             catch (Exception ex) { Log.Write($"settings save failed: {ex.Message}"); }
         }
