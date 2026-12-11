@@ -19,4 +19,11 @@ cat > "$DIR/latest.json" <<JSON
 }
 JSON
 swift "$HERE/release-sign.swift" sign "$DIR/latest.json" > "$DIR/latest.json.sig"
+# Check the signature against the public key built into both apps, so a wrong RELEASE_SIGNING_KEY
+# can't publish an update that every install would refuse.
+WIN_KEY="$(sed -n 's/.*PublicKey = "\(.*\)";.*/\1/p' "$HERE/../windows/ReleaseCheck.cs")"
+MAC_KEY="$(sed -n 's/.*publicKey = "\(.*\)".*/\1/p' "$HERE/../mac/Updater.swift")"
+[ -n "$WIN_KEY" ] && [ "$WIN_KEY" = "$MAC_KEY" ] || { echo "the apps' public keys are missing or differ" >&2; exit 1; }
+swift "$HERE/release-sign.swift" verify "$DIR/latest.json" "$DIR/latest.json.sig" "$WIN_KEY" >/dev/null \
+  || { echo "latest.json.sig doesn't match the apps' public key: wrong RELEASE_SIGNING_KEY?" >&2; exit 1; }
 echo "wrote $DIR/latest.json and latest.json.sig"
