@@ -10,7 +10,7 @@
 
    Keep the `private:` value secret. Put it in the repository secret **RELEASE_SIGNING_KEY**
    (Settings › Secrets and variables › Actions). The `public:` value is built into both apps
-   (`windows/Updater.cs` and `mac/Updater.swift`); if you ever change keys, update both, and
+   (`windows/ReleaseCheck.cs` and `mac/Updater.swift`); if you ever change keys, update both, and
    older installs will stop accepting updates.
 
 2. Self-updating downloads from `https://github.com/<owner>/<repo>/releases/latest/download/`,

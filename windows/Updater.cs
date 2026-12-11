@@ -8,15 +8,12 @@ namespace SoundBaton;
 /// <summary>
 /// Self-updating from GitHub Releases. The newest release carries latest.json (version + SHA-256 of
 /// each download) and latest.json.sig, an ECDSA P-256 signature made with the release key. An update
-/// is installed only if the signature matches the public key below AND the download's SHA-256 matches
+/// is installed only if the signature matches the public key in ReleaseCheck AND the download's SHA-256 matches
 /// the manifest, so a compromised download host can't push anything. Installing = running the new
 /// SoundBaton.exe, which replaces the installed copy and restarts it (see Installer.HandOff).
 /// </summary>
 internal sealed class Updater : IDisposable
 {
-    // Public half of the release signing key (tools/release-sign.swift). Raw X||Y, base64.
-    private const string PublicKey = "kif98H67u2Zpsa8uws/AudHXNoLT00qrMMUfRDu+nNZJitmrvud8OffDgOpvU13wEPATCZAAjxZkvTG3Ana54A==";
-
     public static string Feed { get; } =
         typeof(Updater).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == "UpdateFeed")?.Value?.Trim() ?? "";
     public static bool Enabled => Feed.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
@@ -58,7 +55,7 @@ internal sealed class Updater : IDisposable
             http.DefaultRequestHeaders.UserAgent.ParseAdd($"SoundBaton/{Current}");
             var manifest = await http.GetByteArrayAsync(Feed + "latest.json");
             var sig = (await http.GetStringAsync(Feed + "latest.json.sig")).Trim();
-            if (!Verify(manifest, sig)) { Log.Write("update: manifest signature does NOT match, ignoring it"); Set("Couldn't verify the update. Try again later."); return; }
+            if (!ReleaseCheck.Verify(manifest, sig)) { Log.Write("update: manifest signature does NOT match, ignoring it"); Set("Couldn't verify the update. Try again later."); return; }
 
             using var doc = JsonDocument.Parse(manifest);
             var root = doc.RootElement;
@@ -72,6 +69,18 @@ internal sealed class Updater : IDisposable
                 return;
             }
             if (file.Contains('/') || file.Contains('\\') || file.Length == 0) { Set("Update info was unreadable."); return; }
+            // The new version may need a newer .NET: never install one this PC can't start.
+            if (win.TryGetProperty("dotnet", out var dn) && dn.TryGetInt32(out var major) && !ReleaseCheck.HasDesktopRuntime(major))
+            {
+                Log.Write($"update: SoundBaton {latest} needs the .NET {major} Desktop Runtime, which isn't installed");
+                Set($"SoundBaton {latest} needs the .NET {major} Desktop Runtime. Install it from dotnet.microsoft.com, then check again.");
+                if (!manual && _s.LastRuntimeNotice != major)
+                {
+                    _s.LastRuntimeNotice = major; _s.Save();
+                    Notify?.Invoke($"A new SoundBaton is ready, but it needs the .NET {major} Desktop Runtime first.");
+                }
+                return;
+            }
 
             Set($"Downloading SoundBaton {latest}…");
             var bytes = await http.GetByteArrayAsync(Feed + file);
@@ -104,23 +113,6 @@ internal sealed class Updater : IDisposable
                 : "Couldn't check for updates. Are you online?");
         }
         finally { Volatile.Write(ref _running, 0); }
-    }
-
-    private static bool Verify(byte[] data, string sigB64)
-    {
-        try
-        {
-            var pub = Convert.FromBase64String(PublicKey);
-            var sig = Convert.FromBase64String(sigB64);
-            if (pub.Length != 64 || sig.Length != 64) return false;
-            using var ec = ECDsa.Create(new ECParameters
-            {
-                Curve = ECCurve.NamedCurves.nistP256,
-                Q = new ECPoint { X = pub[..32], Y = pub[32..] },
-            });
-            return ec.VerifyData(data, sig, HashAlgorithmName.SHA256);
-        }
-        catch { return false; }
     }
 
     public void Dispose() => _timer.Dispose();

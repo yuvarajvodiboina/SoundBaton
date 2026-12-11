@@ -54,6 +54,8 @@ internal sealed class Settings
     public bool LowBatteryAlert { get; set; } = true;
     /// <summary>Download and install new versions by itself (signed releases only).</summary>
     public bool AutoUpdate { get; set; } = true;
+    /// <summary>The .NET version an update needed that we last told you about (tell only once).</summary>
+    public int LastRuntimeNotice { get; set; }
     /// <summary>Version that last ran, to say "updated to X" once.</summary>
     public string LastVersion { get; set; } = "";
     /// <summary>Small notices when the AirPods switch (or can't).</summary>
