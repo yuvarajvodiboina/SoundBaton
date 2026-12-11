@@ -412,7 +412,10 @@ final class PCLink {
         guard pcId.count <= 32, pcId.allSatisfy({ $0.isHexDigit }),
               let pub = Data(base64Encoded: pubB64),
               let nameData = Data(base64Encoded: nameB64) else { drop(c); return }
-        let name = String(String(decoding: nameData, as: UTF8.self).filter { !$0.isNewline }.prefix(40))
+        // Shown in the link prompt: no control characters at all (same as the PC does with names), 40 max.
+        let name = String(String(decoding: nameData, as: UTF8.self)
+            .filter { !$0.isNewline && !$0.unicodeScalars.contains { $0.properties.generalCategory == .control } }
+            .trimmingCharacters(in: .whitespaces).prefix(40))
         let mine = P256.KeyAgreement.PrivateKey()
         guard let key = try? LinkCrypto.pairKey(mine, pcPub: pub) else { drop(c); return }
 
