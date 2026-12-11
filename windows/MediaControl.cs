@@ -35,6 +35,17 @@ internal static class MediaControl
         catch { return false; }
     }
 
+    /// <summary>
+    /// Whether the Play/Pause key can only pause: no app shows media controls (the key goes to the app
+    /// making the sound), or one is playing. If every app with media is paused, the key would START
+    /// one, e.g. resume a paused Spotify while a game is the thing making sound.
+    /// </summary>
+    public static bool PlayPauseKeyIsSafe()
+    {
+        var s = Sessions();
+        return s.Count == 0 || s.Any(IsPlaying);
+    }
+
     /// <summary>True if any app reports it is playing.</summary>
     public static bool AnyPlaying() => Sessions().Any(IsPlaying);
 

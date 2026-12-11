@@ -162,7 +162,7 @@ internal sealed class Engine : IDisposable
                         var paused = MediaControl.PauseAll();
                         if (paused.Count > 0)
                             Log.Write($"AirPods moved to another device while playing -> paused {string.Join(", ", paused)}");
-                        else if (wasSounding)
+                        else if (wasSounding && MediaControl.PlayPauseKeyIsSafe())
                         {
                             Log.Write("AirPods moved to another device while playing -> Play/Pause key");
                             Interop.Native.SendPlayPause();
@@ -540,8 +540,9 @@ internal sealed class Engine : IDisposable
             try
             {
                 var paused = _s.PauseWhenTakenAway ? MediaControl.PauseAll() : new List<string>();
-                if (paused.Count == 0 && sounding && _s.PauseWhenTakenAway) Interop.Native.SendPlayPause();
-                Log.Write($"Mac wants the AirPods -> {(paused.Count > 0 ? $"paused {string.Join(", ", paused)}, " : sounding && _s.PauseWhenTakenAway ? "Play/Pause key, " : "")}letting go");
+                bool key = paused.Count == 0 && sounding && _s.PauseWhenTakenAway && MediaControl.PlayPauseKeyIsSafe();
+                if (key) Interop.Native.SendPlayPause();
+                Log.Write($"Mac wants the AirPods -> {(paused.Count > 0 ? $"paused {string.Join(", ", paused)}, " : key ? "Play/Pause key, " : "")}letting go");
                 BluetoothAudio.Disconnect(_s.DeviceName);
             }
             catch (Exception ex) { Log.Write($"release: {ex.Message}"); }
