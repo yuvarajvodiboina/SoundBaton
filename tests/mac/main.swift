@@ -1,4 +1,4 @@
-// Tests for the Mac app's link crypto, local-network check and update checks.
+// Tests for the Mac app's link crypto, local-network check, update checks and link server.
 // The expected values in tests/fixtures/link-vectors.json were made with OpenSSL and Python, not with
 // either app, and the Windows tests check the same file: if both pass, the two sides agree.
 // Run: tests/mac/run.sh
@@ -65,6 +65,8 @@ check(!Updater.verify(tampered, signature: sig), "changed manifest refused")
 check(!Updater.verify(manifest, signature: "not base64!"), "garbage signature refused")
 check(Updater.newer("2.7.1", than: "2.7.0") && Updater.newer("2.10.0", than: "2.9.9") && Updater.newer("3.0", than: "2.99.99"), "newer versions")
 check(!Updater.newer("2.7.0", than: "2.7.0") && !Updater.newer("2.6.9", than: "2.7.0") && !Updater.newer("2.7", than: "2.7.0"), "same or older versions")
+
+runLinkServerTests()
 
 print("\(passed) passed, \(failed) failed")
 exit(failed == 0 ? 0 : 1)
