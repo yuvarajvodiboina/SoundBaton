@@ -22,9 +22,15 @@ jobs:
         shell: bash
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          dotnet publish windows/SoundBaton.csproj -c Release -r win-x64 --self-contained false \
-            -p:PublishSingleFile=true -p:Version="$VERSION" \
+          dotnet publish windows/SoundBaton.csproj -c Release -r win-x64 -p:Version="$VERSION" \
             -p:UpdateFeed="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/" -o out
+      - name: Check it's a single file with .NET inside
+        shell: bash
+        run: |
+          extra="$(ls out | grep -vx 'SoundBaton.exe\|SoundBaton.pdb' || true)"
+          [ -z "$extra" ] || { echo "unexpected files next to SoundBaton.exe: $extra"; exit 1; }
+          size=$(wc -c < out/SoundBaton.exe)
+          [ "$size" -gt 40000000 ] || { echo "SoundBaton.exe is only $size bytes: .NET isn't bundled"; exit 1; }
       - name: Test
         run: dotnet run --project tests/windows -c Release
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

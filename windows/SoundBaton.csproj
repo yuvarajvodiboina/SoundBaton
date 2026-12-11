@@ -27,6 +27,15 @@
     <NoWarn>$(NoWarn);CA1416</NoWarn>
   </PropertyGroup>
 
+  <!-- Published builds (dotnet publish -r win-x64) carry .NET inside SoundBaton.exe: one file, nothing
+       else to install. Native helpers are packed in too and unpacked on first start. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+
   <ItemGroup>
     <!-- WPF and WinForms share type names; WinForms files import their namespaces explicitly. -->
     <Using Remove="System.Windows.Forms" />

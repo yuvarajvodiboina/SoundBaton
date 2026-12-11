@@ -33,7 +33,7 @@ Download the latest release:
 
 | | File | Needs |
 |---|---|---|
-| Windows | `SoundBaton.exe` | Windows 10 (1809) or 11, x64, [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) |
+| Windows | `SoundBaton.exe` | Windows 10 (1809) or 11, x64. Nothing else to install: .NET is built in |
 | Mac | `SoundBaton-mac.zip` | macOS 26 or later |
 
 **Windows:** run `SoundBaton.exe`. It installs itself for your user (no admin), adds a Start menu
@@ -64,7 +64,7 @@ troubleshooting and uninstalling.
 
 ```bash
 # Windows (works on Windows, or on a Mac with the .NET 10 SDK)
-dotnet publish windows/SoundBaton.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o dist/windows
+dotnet publish windows/SoundBaton.csproj -c Release -r win-x64 -o dist/windows   # one .exe with .NET inside
 
 # Mac (Xcode 26 command line tools)
 ALLOW_ADHOC=1 ./mac/build.sh        # output: dist/mac/SoundBaton.app

@@ -30,8 +30,7 @@ The AirPods have to be paired with each computer once, the normal way:
 - **Mac:** download `SoundBaton-mac.zip` from the [latest release](../../../releases/latest), unzip it
   and drag **SoundBaton** to **Applications**. Open it. If macOS says it can't check the app, go to
   **System Settings › Privacy & Security**, scroll down and choose **Open Anyway**.
-- **Windows:** install the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
-  if you don't have it, then download and run `SoundBaton.exe`. If SmartScreen says "Windows
+- **Windows:** download and run `SoundBaton.exe` (it has everything it needs built in). If SmartScreen says "Windows
   protected your PC", choose **More info › Run anyway**. SoundBaton installs itself for your user
   (no admin needed) and adds itself to the Start menu and **Settings › Apps**.
 
