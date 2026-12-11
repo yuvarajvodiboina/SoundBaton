@@ -699,7 +699,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 if !ok { Log.write("connect failed") }
                 if ok, reason.hasSuffix("started playing") {
                     self.notice("AirPods switched to this Mac for \(reason.replacingOccurrences(of: " started playing", with: "")).")
-                } else if !ok, Date().timeIntervalSince(self.lastFailNotice) > 120 {
+                } else if !ok, reason != Self.lockReason, Date().timeIntervalSince(self.lastFailNotice) > 120 {
+                    // (Not for the lock's own retries: with the AirPods in their case those fail
+                    // all day, and a notice every 2 minutes would be spam.)
                     self.lastFailNotice = Date()
                     self.notice("Couldn't switch the AirPods to this Mac. Are they in the case, or busy with another device?")
                 }
@@ -880,7 +882,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if !callActive, !busy {
             if lockTo == "mac", !connected, now >= lockRetryAt {
                 lockRetryAt = now.addingTimeInterval(30)
-                connect(d, reason: "Locked to this Mac")
+                connect(d, reason: Self.lockReason) { [weak self] ok in
+                    // Probably in their case: try again in 2 minutes, not every 30 s.
+                    if !ok { self?.lockRetryAt = Date().addingTimeInterval(120) }
+                }
             } else if lockTo == "pc", connected {
                 Log.write("Locked to the PC -> letting go")
                 busy = true
@@ -978,6 +983,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     // MARK: Lock
+
+    private static let lockReason = "Locked to this Mac"
 
     private func lockName(_ v: String) -> String { v == "mac" ? "this Mac" : v == "pc" ? "the PC" : "automatic" }
 
