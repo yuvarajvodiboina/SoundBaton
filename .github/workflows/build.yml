@@ -5,7 +5,8 @@ on:
     branches: [main]
   pull_request:
 
-# Builds only read the code.
+# Builds only read the code. Actions are pinned to exact commits (version in the comment), so a
+# changed tag upstream can't change what runs here.
 permissions:
   contents: read
 
@@ -13,16 +14,20 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
       - name: Build
         run: dotnet publish windows/SoundBaton.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o out
+      - name: Test
+        run: dotnet run --project tests/windows -c Release
 
   mac:
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build
         run: ALLOW_ADHOC=1 ./mac/build.sh
+      - name: Test
+        run: tests/mac/run.sh

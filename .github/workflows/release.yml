@@ -6,7 +6,7 @@ on:
   push:
     tags: ['v*']
 
-# Read-only by default; only the job that publishes can write.
+# Read-only by default; only the job that publishes can write. Actions are pinned to exact commits.
 permissions:
   contents: read
 
@@ -14,8 +14,8 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
       - name: Build
@@ -25,7 +25,9 @@ jobs:
           dotnet publish windows/SoundBaton.csproj -c Release -r win-x64 --self-contained false \
             -p:PublishSingleFile=true -p:Version="$VERSION" \
             -p:UpdateFeed="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/" -o out
-      - uses: actions/upload-artifact@v4
+      - name: Test
+        run: dotnet run --project tests/windows -c Release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows
           path: out/SoundBaton.exe
@@ -38,14 +40,16 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build
         run: |
           VERSION="${GITHUB_REF_NAME#v}" BUILD="${GITHUB_RUN_NUMBER}" ALLOW_ADHOC=1 \
           UPDATE_FEED="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/" ./mac/build.sh
           mkdir -p release
           ditto -c -k --keepParent dist/mac/SoundBaton.app release/SoundBaton-mac.zip
-      - uses: actions/download-artifact@v4
+      - name: Test
+        run: tests/mac/run.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: windows
           path: release
