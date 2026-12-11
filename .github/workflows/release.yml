@@ -6,8 +6,9 @@ on:
   push:
     tags: ['v*']
 
+# Read-only by default; only the job that publishes can write.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   windows:
@@ -29,29 +30,25 @@ jobs:
           name: windows
           path: out/SoundBaton.exe
 
+  # Builds the Mac app, then signs the manifest and publishes, all on one Mac runner: Mac runners
+  # can be scarce, and waiting for a second one has failed a release before.
   mac:
+    needs: windows
     runs-on: macos-26
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - name: Build
         run: |
           VERSION="${GITHUB_REF_NAME#v}" BUILD="${GITHUB_RUN_NUMBER}" ALLOW_ADHOC=1 \
           UPDATE_FEED="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/" ./mac/build.sh
-          ditto -c -k --keepParent dist/mac/SoundBaton.app SoundBaton-mac.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: mac
-          path: SoundBaton-mac.zip
-
-  publish:
-    needs: [windows, mac]
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
+          mkdir -p release
+          ditto -c -k --keepParent dist/mac/SoundBaton.app release/SoundBaton-mac.zip
       - uses: actions/download-artifact@v4
         with:
+          name: windows
           path: release
-          merge-multiple: true
       - name: Sign the update manifest
         env:
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
