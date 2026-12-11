@@ -257,8 +257,9 @@ internal sealed class SetupWindow : Window
     private UIElement Preferences()
     {
         var sp = Header(IcSettings, "A few choices", "You can change these any time in SoundBaton › Settings.");
-        var start = new FluentToggle(true);
-        Settings.StartWithWindows = true;
+        // First setup: on by default. Running the guide again shows (and keeps) your current choice.
+        if (!_s.SetupDone && !Settings.StartWithWindows) Settings.StartWithWindows = true;
+        var start = new FluentToggle(Settings.StartWithWindows);
         start.Toggled += v => Settings.SetStartWithWindows(v, userChoice: true);
         sp.Children.Add(SettingCard(IcPower, "Start with Windows", "Recommended, so switching always works", start));
         var auto = new FluentToggle(_s.AutoSwitch); auto.Toggled += v => { _s.AutoSwitch = v; _s.Save(); };
