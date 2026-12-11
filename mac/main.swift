@@ -575,7 +575,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         model.onAnswerPair = { [weak self] ok in
             self?.pairAnswer?(ok); self?.pairAnswer = nil; self?.model.pairRequest = nil
         }
-        model.onForgetPC = { [weak self] id in self?.link.forget(id) }
+        model.onForgetPC = { [weak self] id in
+            // Same as the PC: ask first, since linking again needs both computers and the code.
+            guard let self else { return }
+            let a = NSAlert()
+            a.messageText = "Unlink \(self.link.pairedPCs[id] ?? "this PC")?"
+            a.informativeText = "You can link again any time."
+            a.addButton(withTitle: "Unlink")
+            a.addButton(withTitle: "Cancel")
+            if a.runModal() == .alertFirstButtonReturn { self.link.forget(id) }
+        }
         model.macName = link.macName
         model.setupDone = defaults.bool(forKey: "setupDone2")
         model.onFinishSetup = { [weak self] in self?.defaults.set(true, forKey: "setupDone2"); self?.model.setupDone = true; self?.resizeWindow() }
