@@ -102,7 +102,13 @@ final class Updater: @unchecked Sendable {   // state is only touched on the mai
                     status("The update didn't contain SoundBaton."); return
                 }
                 Log.write("update: SoundBaton \(m.version) downloaded and verified")
-                if !manual { for _ in 0..<360 where self.busy() { try await Task.sleep(nanoseconds: 30_000_000_000) } }
+                // busy() looks at Bluetooth and the app's state: ask it on the main thread only.
+                if !manual {
+                    for _ in 0..<360 {
+                        guard await MainActor.run(body: { self.busy() }) else { break }
+                        try await Task.sleep(nanoseconds: 30_000_000_000)
+                    }
+                }
                 status("Installing SoundBaton \(m.version)…")
                 try await MainActor.run { try self.install(newApp) }
             } catch {
