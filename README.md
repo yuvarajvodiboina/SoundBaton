@@ -73,7 +73,8 @@ dotnet publish windows/SoundBaton.csproj -c Release -r win-x64 -o dist/windows  
 ALLOW_ADHOC=1 ./mac/build.sh        # output: dist/mac/SoundBaton.app
 ```
 
-Installers: `tools/make-dmg.sh dist/mac/SoundBaton.app dist/SoundBaton.dmg` on a Mac, and on
+Installers: `tools/make-dmg.sh dist/mac/SoundBaton.app dist/SoundBaton.dmg` on a Mac (with
+`pip install dmgbuild==1.6.5` for the drag-to-Applications layout), and on
 Windows with [Inno Setup 6](https://jrsoftware.org/isinfo.php):
 `iscc /DSourceExe=<path to SoundBaton.exe> installer\windows\SoundBaton.iss` (writes
 `out\SoundBaton-Setup.exe`). CI builds both on every push.
