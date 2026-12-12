@@ -196,7 +196,7 @@ internal sealed class SetupWindow : Window
         sp.Children.Add(SettingCard(IcLink, "Connect over", "Automatic works for most people: Bluetooth, or your network when Bluetooth can't reach.", via));
         var body = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
         sp.Children.Add(body);
-        string shown = "";
+        string? shown = null;     // null, not "": "no Mac found yet" is the empty state and must still draw
         _refresh = () =>
         {
             var link = _engine.Link;
