@@ -181,13 +181,18 @@ internal static class Installer
                 "Remove SoundBaton from this PC?\n\nYour AirPods stay paired with Windows. To stop your Mac listing this PC, unlink it in SoundBaton on the Mac.",
                 "Uninstall SoundBaton", System.Windows.Forms.MessageBoxButtons.OKCancel, System.Windows.Forms.MessageBoxIcon.Question)
             != System.Windows.Forms.DialogResult.OK) return 1;
+        bool deleteData = Environment.GetCommandLineArgs().Contains("--delete-data", StringComparer.OrdinalIgnoreCase)
+            || (!quiet && System.Windows.Forms.MessageBox.Show(
+                "Also delete your SoundBaton settings and the link to your Mac?\n\nChoose No to keep them for the next time you install SoundBaton.",
+                "Uninstall SoundBaton", System.Windows.Forms.MessageBoxButtons.YesNo, System.Windows.Forms.MessageBoxIcon.Question,
+                System.Windows.Forms.MessageBoxDefaultButton.Button2) == System.Windows.Forms.DialogResult.Yes);
         QuitRunningCopy();
-        Uninstall(() => { });
+        Uninstall(() => { }, deleteData);
         return 0;
     }
 
-    /// <summary>Removes the startup entry, shortcut and installed files, then quits.</summary>
-    public static void Uninstall(Action quit)
+    /// <summary>Removes the startup entry, shortcut and installed files (and, if asked, the settings and Mac link), then quits.</summary>
+    public static void Uninstall(Action quit, bool deleteData = false)
     {
         if (FromSetup)
         {
@@ -195,7 +200,7 @@ internal static class Installer
             // (It runs "SoundBaton.exe --quit" first, so this copy closes by itself.)
             try
             {
-                Process.Start(new ProcessStartInfo(SetupUninstaller, "/SILENT") { UseShellExecute = false, WorkingDirectory = Path.GetTempPath() });
+                Process.Start(new ProcessStartInfo(SetupUninstaller, deleteData ? "/SILENT /DELETEDATA" : "/SILENT") { UseShellExecute = false, WorkingDirectory = Path.GetTempPath() });
                 Log.Write("uninstalling with the setup's uninstaller");
                 quit();
                 return;
@@ -208,7 +213,8 @@ internal static class Installer
             try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false); } catch { }
             if (File.Exists(Shortcut)) File.Delete(Shortcut);
             // The running exe can't delete itself: a short-lived cmd does it once we've exited.
-            Process.Start(new ProcessStartInfo("cmd.exe", $"/c timeout /t 3 /nobreak >nul & rmdir /s /q \"{Dir}\"")
+            var data = deleteData ? $" & rmdir /s /q \"{Settings.Folder}\"" : "";
+            Process.Start(new ProcessStartInfo("cmd.exe", $"/c timeout /t 3 /nobreak >nul & rmdir /s /q \"{Dir}\"{data}")
             { CreateNoWindow = true, UseShellExecute = false });
             Log.Write("uninstalled");
         }

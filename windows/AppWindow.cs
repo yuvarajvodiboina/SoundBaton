@@ -515,8 +515,10 @@ internal sealed class AppWindow : Window
         about.Children.Add(T(Settings.FilePath, 13, wrap: true));
         var un = Fluent.Button("Uninstall SoundBaton", () =>
         {
-            if (MessageBox.Show(this, "Remove SoundBaton from this PC? Your AirPods stay paired.", "SoundBaton", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK)
-                Installer.Uninstall(_quit);
+            if (MessageBox.Show(this, "Remove SoundBaton from this PC? Your AirPods stay paired.", "SoundBaton", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+            bool deleteData = MessageBox.Show(this, "Also delete your SoundBaton settings and the link to your Mac?\n\nChoose No to keep them for the next time you install SoundBaton.",
+                "SoundBaton", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+            Installer.Uninstall(_quit, deleteData);
         }, glyph: IcDelete);
         un.HorizontalAlignment = HorizontalAlignment.Left; un.Margin = new Thickness(0, 12, 0, 0);
         about.Children.Add(un);
