@@ -19,6 +19,8 @@ internal static class Program
         // First line, before anything can fail: proves Windows launched us (e.g. at sign-in).
         Log.Write($"launch: {Environment.ProcessPath} {string.Join(' ', args)}");
         bool startHidden = args.Length > 0 && args[0].Equals("--tray", StringComparison.OrdinalIgnoreCase);
+        // The setup wizard and its uninstaller close a running copy this way.
+        if (args.Length > 0 && args[0].Equals("--quit", StringComparison.OrdinalIgnoreCase)) { Installer.QuitRunningCopy(); return 0; }
         if (args.Length > 0 && args[0].Equals("--uninstall", StringComparison.OrdinalIgnoreCase))
             return Installer.UninstallFromCommandLine(args.Contains("--quiet"));
         if (args.Length > 0 && !startHidden) return RunCli(args);

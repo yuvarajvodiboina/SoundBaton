@@ -125,11 +125,37 @@ internal static class Installer
     }
 
     private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\SoundBaton";
+    /// <summary>The entry the setup wizard (installer\windows\SoundBaton.iss, AppId SoundBaton) writes.</summary>
+    private const string SetupKey = UninstallKey + "_is1";
+    private static string SetupUninstaller => Path.Combine(Dir, "unins000.exe");
+
+    /// <summary>True when SoundBaton was installed with the setup wizard, which then owns its Settings › Apps entry.</summary>
+    public static bool FromSetup
+    {
+        get
+        {
+            try { using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(SetupKey); return k != null && File.Exists(SetupUninstaller); }
+            catch { return false; }
+        }
+    }
 
     /// <summary>Lists SoundBaton in Settings › Apps (per user, no admin), with the current version.</summary>
     public static void RegisterInApps()
     {
         if (!IsInstalledCopy) return;
+        if (FromSetup)
+        {
+            // One entry only: the setup's. Keep its version current after a self-update.
+            try
+            {
+                Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false);
+                using var s = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(SetupKey, true);
+                var sv = typeof(Installer).Assembly.GetName().Version;
+                if (s != null && sv != null) s.SetValue("DisplayVersion", $"{sv.Major}.{sv.Minor}.{sv.Build}");
+            }
+            catch (Exception ex) { Log.Write($"apps list entry: {ex.Message}"); }
+            return;
+        }
         try
         {
             using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(UninstallKey);
@@ -163,6 +189,19 @@ internal static class Installer
     /// <summary>Removes the startup entry, shortcut and installed files, then quits.</summary>
     public static void Uninstall(Action quit)
     {
+        if (FromSetup)
+        {
+            // Installed with the setup wizard: its uninstaller removes everything it put there.
+            // (It runs "SoundBaton.exe --quit" first, so this copy closes by itself.)
+            try
+            {
+                Process.Start(new ProcessStartInfo(SetupUninstaller, "/SILENT") { UseShellExecute = false, WorkingDirectory = Path.GetTempPath() });
+                Log.Write("uninstalling with the setup's uninstaller");
+                quit();
+                return;
+            }
+            catch (Exception ex) { Log.Write($"setup uninstaller: {ex.Message}; removing it myself"); }
+        }
         try
         {
             Settings.StartWithWindows = false;
