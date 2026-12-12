@@ -442,7 +442,7 @@ struct OverviewPage: View {
                     }
                 }
                 if model.batteryFromPC {
-                    Text("As seen by \(model.pcName)").font(.caption2).foregroundStyle(.tertiary)
+                    Text("Not connected to this Mac · as seen by \(model.pcName)").font(.caption2).foregroundStyle(.tertiary)
                 }
             }
         } else if !model.paired {
