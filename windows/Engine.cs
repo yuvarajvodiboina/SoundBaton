@@ -32,7 +32,13 @@ internal sealed class Engine : IDisposable
 
     public BtAudioEndpoint? Endpoint { get; private set; }
     /// <summary>Last known AirPods status (kept even when broadcasts pause, so the battery card never goes blank).</summary>
-    public PodStatus? Pods => _lastPods;
+    /// <summary>
+    /// The last battery levels the AirPods broadcast (they broadcast whether or not they're connected
+    /// here). Null once that's over 10 minutes old: closed in the case they stop broadcasting, and old
+    /// numbers would look current.
+    /// </summary>
+    public PodStatus? Pods => _lastPods is { } p && DateTime.UtcNow - p.SeenAt < PodsStaleAfter ? p : null;
+    public static readonly TimeSpan PodsStaleAfter = TimeSpan.FromMinutes(10);
     public bool Connected => Endpoint?.IsConnected == true;
     /// <summary>Playing through the AirPods on this PC in the last 2 minutes (don't restart for an update now).</summary>
     public bool ListeningNow => Connected && DateTime.UtcNow - _lastSound < TimeSpan.FromMinutes(2);

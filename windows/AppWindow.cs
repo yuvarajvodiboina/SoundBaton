@@ -224,8 +224,11 @@ internal sealed class AppWindow : Window
                 left.Set(pods?.Left, pods?.LeftCharging ?? false, pods?.LeftInEar ?? false);
                 right.Set(pods?.Right, pods?.RightCharging ?? false, pods?.RightInEar ?? false);
                 box.Set(pods?.Case, pods?.CaseCharging ?? false);
+                var age = pods == null ? TimeSpan.Zero : DateTime.UtcNow - pods.SeenAt;
+                // Not connected here: the levels come from the AirPods' own broadcast, so say so.
+                string where = loc == "pc" ? "Battery" : "Battery (nearby, not connected)";
                 batterySource.Text = pods == null ? "Open the case near this PC to see the battery."
-                    : DateTime.UtcNow - pods.SeenAt < TimeSpan.FromSeconds(90) ? "Battery: live" : $"Battery: updated {(int)(DateTime.UtcNow - pods.SeenAt).TotalMinutes} min ago";
+                    : age < TimeSpan.FromSeconds(90) ? $"{where}: live" : $"{where}: updated {(int)age.TotalMinutes} min ago";
             }
 
             ((TextBlock)((StackPanel)connect.Content).Children[1]).Text =
