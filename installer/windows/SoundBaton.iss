@@ -42,13 +42,17 @@ SetupIconFile=..\..\windows\Assets\SoundBaton.ico
 UninstallDisplayIcon={app}\SoundBaton.exe
 UninstallDisplayName=SoundBaton
 WizardStyle=modern
+; Pictures drawn from the logo by design/make-setup-images.swift (100% and 200% sizes).
+WizardImageFile=wizard.bmp,wizard@2x.bmp
+WizardSmallImageFile=small.bmp,small@2x.bmp
 Compression=lzma2/max
 SolidCompression=yes
 CloseApplications=yes
 RestartApplications=no
 
 [Messages]
-WelcomeLabel2=This installs SoundBaton [ver], which shares your AirPods between this PC and your Mac.%n%nNo admin rights needed. SoundBaton for Mac is a separate download from soundbaton.com.
+WelcomeLabel2=This installs [name/ver], which shares your AirPods between this PC and your Mac.%n%nNo admin rights needed. SoundBaton for Mac is a separate download from soundbaton.com.
+FinishedLabel=SoundBaton is installed. It runs in the notification area, next to the clock.%n%nYou can find it later in the Start menu.
 
 [Files]
 Source: "{#SourceExe}"; DestDir: "{app}"; Flags: ignoreversion
@@ -91,6 +95,14 @@ begin
   DataPage.Add('Keep my settings and the link to my Mac');
   DataPage.Add('Start fresh: delete them (link the Mac again afterwards)');
   DataPage.Values[0] := True;
+end;
+
+{ Started from SmartScreen's "Run anyway", Windows can open the wizard minimized, so a new user sees
+  nothing happen. Show it on top instead. }
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID = wpWelcome then
+    BringToFrontAndRestore();
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
