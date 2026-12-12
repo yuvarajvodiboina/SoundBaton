@@ -17,6 +17,8 @@ internal static class Installer
     public const string MutexName = "SoundBaton.SingleInstance";
     public const string QuitEventName = "SoundBaton.Quit";
     public const string ShowEventName = "SoundBaton.Show";
+    /// <summary>Uninstalling with "delete settings": unlink the Mac (so it stops listing this PC), then quit.</summary>
+    public const string UnlinkQuitEventName = "SoundBaton.UnlinkQuit";
 
     public static bool IsInstalledCopy =>
         string.Equals(Path.GetFullPath(Environment.ProcessPath ?? ""), Path.GetFullPath(ExePath), StringComparison.OrdinalIgnoreCase);
@@ -63,11 +65,11 @@ internal static class Installer
     }
 
     /// <summary>Asks a running SoundBaton to quit and waits until it has.</summary>
-    public static void QuitRunningCopy()
+    public static void QuitRunningCopy(bool unlinkFirst = false)
     {
         try
         {
-            if (EventWaitHandle.TryOpenExisting(QuitEventName, out var quit)) { using (quit) quit.Set(); }
+            if (EventWaitHandle.TryOpenExisting(unlinkFirst ? UnlinkQuitEventName : QuitEventName, out var quit)) { using (quit) quit.Set(); }
             using var m = new Mutex(false, MutexName);
             try { if (m.WaitOne(TimeSpan.FromSeconds(10))) m.ReleaseMutex(); }
             catch (AbandonedMutexException) { }
@@ -185,7 +187,7 @@ internal static class Installer
         bool deleteData = Environment.GetCommandLineArgs().Contains("--delete-data", StringComparer.OrdinalIgnoreCase)
             || (!quiet && Ask("Also delete your SoundBaton settings and the link to your Mac?\n\nChoose No to keep them for the next time you install SoundBaton.",
                 System.Windows.Forms.MessageBoxButtons.YesNo, System.Windows.Forms.MessageBoxDefaultButton.Button2) == System.Windows.Forms.DialogResult.Yes);
-        QuitRunningCopy();
+        QuitRunningCopy(unlinkFirst: deleteData);
         Uninstall(() => { }, deleteData);
         return 0;
     }

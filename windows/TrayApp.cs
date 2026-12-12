@@ -54,6 +54,12 @@ internal sealed class TrayApp : ApplicationContext
 
         Log.Write($"SoundBaton {typeof(TrayApp).Assembly.GetName().Version} started from {Environment.ProcessPath}. Device pattern '{_s.DeviceName}'.");
         Listen(Installer.QuitEventName, () => ExitThread());
+        Listen(Installer.UnlinkQuitEventName, () =>
+        {
+            // Being uninstalled with "delete settings": tell the Mac to forget this PC, give that a moment, quit.
+            if (_engine.Link.Paired) { Log.Write("uninstall: unlinking the Mac"); _engine.Link.Forget(); }
+            Task.Delay(800).ContinueWith(_ => _ui.Post(_ => ExitThread(), null));
+        });
         Listen(Installer.ShowEventName, () => ShowWindow());
         // Reinstalled with kept settings: the uninstaller took the startup entry away; put back your choice.
         if (_s.SetupDone && _s.StartAtSignIn == true && !Settings.StartWithWindows)
