@@ -105,7 +105,7 @@ internal sealed class TrayApp : ApplicationContext
 
         bool on = _engine.Connected;
         _tray.Icon = on ? _iconOn : _iconOff;
-        string name = _engine.Endpoint?.DeviceName ?? _s.DeviceName;
+        string name = LinkText.ShowName(_engine.Endpoint?.DeviceName ?? _s.DeviceName);
         string text = $"{name}: {(on ? "connected" : _engine.Endpoint == null ? "not paired" : "not connected")}";
         if (_engine.Pods is { } p) text += "\n" + p.Summary();
         _tray.Text = text.Length > 127 ? text[..127] : text;
@@ -120,7 +120,7 @@ internal sealed class TrayApp : ApplicationContext
 
         _menu.Items.Add(new ToolStripMenuItem("Open SoundBaton", null, (_, _) => ShowWindow()) { Font = new Font(_menu.Font, FontStyle.Bold) });
         _menu.Items.Add(new ToolStripSeparator());
-        _menu.Items.Add(new ToolStripMenuItem($"{ep?.DeviceName ?? _s.DeviceName} — {(on ? "connected" : ep == null ? "not paired" : "not connected")}") { Enabled = false });
+        _menu.Items.Add(new ToolStripMenuItem($"{LinkText.ShowName(ep?.DeviceName ?? _s.DeviceName)} — {(on ? "connected" : ep == null ? "not paired" : "not connected")}") { Enabled = false });
         if (_engine?.Pods is { } pods)
             _menu.Items.Add(new ToolStripMenuItem($"{pods.ModelName}:  {pods.Summary()}") { Enabled = false });
         _menu.Items.Add(new ToolStripSeparator());

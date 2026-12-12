@@ -63,6 +63,7 @@ Check(LinkText.TryNumber("17", out var n17) && n17 == 17 && !LinkText.TryNumber(
       && !LinkText.TryNumber("-2", out _) && !LinkText.TryNumber("٢", out _), "link numbers: plain ASCII digits only");
 Check(LinkText.Percent("-1") == -1 && LinkText.Percent("−1") == -1 && LinkText.Percent("55") == 55, "battery values with any minus sign");
 Check(LinkText.Percent("101") == -1 && LinkText.Percent("-5") == -1 && LinkText.Percent("x") == -1, "bad battery values");
+Check(LinkText.ShowName("Sam's AirPods - Find My") == "Sam's AirPods" && LinkText.ShowName("AirPods Pro") == "AirPods Pro", "AirPods names without the Find My suffix");
 Check(LinkText.TryPort("47821", out var port) && port == 47821, "a port from a discovery answer");
 Check(!LinkText.TryPort("0", out _) && !LinkText.TryPort("65536", out _) && !LinkText.TryPort("-1", out _) && !LinkText.TryPort("99999999999999999999", out _) && !LinkText.TryPort("x", out _), "bad ports are refused, not thrown");
 

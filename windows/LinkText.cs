@@ -39,6 +39,18 @@ internal static class LinkText
     public static bool TryNumber(string s, out long v) =>
         long.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out v);
 
+    /// <summary>
+    /// An AirPods name as people know it. Windows can list them as "Name - Find My"; only the shown
+    /// name drops that, matching and settings keep the real one.
+    /// </summary>
+    public static string ShowName(string? n)
+    {
+        var t = (n ?? "").Trim();
+        foreach (var dash in new[] { " - Find My", " – Find My", " — Find My" })
+            if (t.EndsWith(dash, StringComparison.OrdinalIgnoreCase)) return t[..^dash.Length].TrimEnd();
+        return t;
+    }
+
     /// <summary>A TCP port from the network or the settings: 1-65535, or false.</summary>
     public static bool TryPort(string s, out int port)
     {

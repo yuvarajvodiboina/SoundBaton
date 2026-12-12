@@ -204,7 +204,7 @@ internal sealed class AppWindow : Window
             var ep = _engine.Endpoint;
             var pods = _engine.Pods;
             var loc = Location();
-            name.Text = ep?.DeviceName ?? _s.DeviceName;
+            name.Text = LinkText.ShowName(ep?.DeviceName ?? _s.DeviceName);
             (dot.Fill, statusText.Text) = ep == null ? (Orange, "Not paired with this PC")
                 : loc == "pc" ? (Green, "Connected to this PC")
                 : loc == "mac" ? (Accent, $"On {_engine.Link.MacName}")
@@ -306,7 +306,7 @@ internal sealed class AppWindow : Window
             {
                 bool on = n == managed;
                 var check = Icon(on ? IcCheck : "", 16, Accent); check.Width = 40; check.TextAlignment = TextAlignment.Center;
-                var card = SettingCard(IcHeadphones, n, on ? "SoundBaton manages these" : "", check);
+                var card = SettingCard(IcHeadphones, LinkText.ShowName(n), on ? "SoundBaton manages these" : "", check);
                 card.Cursor = Cursors.Hand;
                 card.MouseLeftButtonUp += (_, _) => { _s.DeviceName = n; _s.Save(); Fill(); };
                 list.Children.Add(card);

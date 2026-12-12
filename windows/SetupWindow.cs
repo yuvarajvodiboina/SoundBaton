@@ -173,7 +173,7 @@ internal sealed class SetupWindow : Window
             foreach (var n in names)
             {
                 bool on = n == managed;
-                var card = SettingCard(IcHeadphones, n, on ? "Selected" : "", Icon(on ? IcCheck : "", 14, Accent));
+                var card = SettingCard(IcHeadphones, LinkText.ShowName(n), on ? "Selected" : "", Icon(on ? IcCheck : "", 14, Accent));
                 card.Cursor = Cursors.Hand;
                 card.BorderBrush = on ? Accent : CardStroke;
                 card.MouseLeftButtonUp += (_, _) => { _s.DeviceName = n; _s.Save(); Fill(); };
