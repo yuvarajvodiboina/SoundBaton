@@ -887,7 +887,7 @@ struct SetupView: View {
         page("hand.raised", "Permissions", "macOS will ask for these the first time. Click Allow.") {
             VStack(alignment: .leading, spacing: 14) {
                 bullet("dot.radiowaves.left.and.right", "Bluetooth", "To connect and disconnect your AirPods.")
-                bullet("network", "Local Network", "To talk to SoundBaton on your PC. Nothing leaves your home network.")
+                bullet("network", "Local Network", "To talk to SoundBaton on your PC, only over your home network.")
                 HStack(alignment: .top) {
                     bullet("keyboard", "Accessibility (optional)", "Lets SoundBaton press Play/Pause for apps that don't support pausing directly.")
                     Spacer()

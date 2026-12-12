@@ -28,7 +28,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>LSUIElement</key><true/>
   <key>NSLocalNetworkUsageDescription</key>
-  <string>SoundBaton talks to SoundBaton on your Windows PC to hand your AirPods over for iPhone calls.</string>
+  <string>SoundBaton talks to SoundBaton on your Windows PC over your home network, to switch your AirPods between them.</string>
   <key>NSBluetoothAlwaysUsageDescription</key>
   <string>SoundBaton connects your AirPods to this Mac when it starts playing sound.</string>
 </dict>
