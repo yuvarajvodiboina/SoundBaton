@@ -224,7 +224,7 @@ internal static class BluetoothAudio
     }
 
     /// <summary>Connects and waits until Windows reports the endpoint active (or the timeout passes).</summary>
-    public static bool ConnectAndWait(string namePattern, TimeSpan timeout, bool makeDefault)
+    public static bool ConnectAndWait(string namePattern, TimeSpan timeout, bool makeDefault, Func<bool>? keepGoing = null)
     {
         var ep = Find(namePattern);
         if (ep == null) { Log.Write($"No Bluetooth audio device matches '{namePattern}'"); return false; }
@@ -234,6 +234,7 @@ internal static class BluetoothAudio
         var nextNudge = DateTime.UtcNow.AddSeconds(3);
         while (DateTime.UtcNow < deadline)
         {
+            if (keepGoing?.Invoke() == false) { Log.Write("connect stopped: no longer wanted"); return false; }
             var now = Find(namePattern);
             if (now is { IsConnected: true })
             {

@@ -198,7 +198,7 @@ internal sealed class Engine : IDisposable
             {
                 _lockRetryAt = now + TimeSpan.FromSeconds(30);
                 Log.Write("Locked to this PC -> taking the AirPods back");
-                RunConnect(auto: true);
+                RunConnect(auto: true, forLock: true);
                 return;
             }
             if (!_inCall && LockTo == "mac" && Connected)
@@ -269,7 +269,8 @@ internal sealed class Engine : IDisposable
         finally { Volatile.Write(ref _inTick, 0); }
     }
 
-    public void RunConnect(bool auto = false)
+    /// <param name="forLock">Taking them back because of "Keep AirPods on this PC": stops if that's turned off meanwhile.</param>
+    public void RunConnect(bool auto = false, bool forLock = false)
     {
         if (Interlocked.Exchange(ref _busy, 1) == 1) return;
         _lastAttempt = DateTime.UtcNow;
@@ -298,7 +299,9 @@ internal sealed class Engine : IDisposable
             {
                 // Ask the Mac to pause and let go first, so Windows doesn't have to fight for them.
                 if (_link?.Send("WANT") == true) Thread.Sleep(400);
-                bool ok = BluetoothAudio.ConnectAndWait(_s.DeviceName, TimeSpan.FromSeconds(20), _s.MakeDefault);
+                Func<bool>? keepGoing = forLock ? () => LockTo == "pc" : null;
+                bool ok = BluetoothAudio.ConnectAndWait(_s.DeviceName, TimeSpan.FromSeconds(20), _s.MakeDefault, keepGoing);
+                if (!ok && keepGoing?.Invoke() == false) return;   // you changed your mind: no failure notice
                 if (!ok && !auto)
                 {
                     ConnectProblem = "Couldn't connect. Take them out of the case and try again.";
@@ -374,6 +377,7 @@ internal sealed class Engine : IDisposable
     /// <summary>The shortcut: send them over when they're here and the Mac is linked; otherwise connect or disconnect.</summary>
     public void HotkeySwitch()
     {
+        Log.Write($"Ctrl+Alt+A: {(Connected && _link.Connected ? "sending them to the Mac" : Connected ? "disconnecting" : "connecting")}");
         if (Connected && _link.Connected) SendToMac(); else Toggle();
     }
 
