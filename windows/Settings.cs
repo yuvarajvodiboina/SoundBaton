@@ -207,7 +207,10 @@ internal static class Log
             {
                 Directory.CreateDirectory(Settings.Folder);
                 var fi = new FileInfo(FilePath);
-                if (fi.Exists && fi.Length > 512 * 1024) File.Move(FilePath, FilePath + ".old", true);
+                if (fi.Exists && fi.Length > 512 * 1024) { File.Move(FilePath, FilePath + ".old", true); fi.Refresh(); }
+                // A new log starts with a UTF-8 byte order mark: without it Notepad and other tools read
+                // the file as ANSI and show "’" or "…" as garbage.
+                if (!fi.Exists || fi.Length == 0) File.WriteAllBytes(FilePath, [0xEF, 0xBB, 0xBF]);
                 File.AppendAllText(FilePath, string.Create(System.Globalization.CultureInfo.InvariantCulture,
                     $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}  {message}{Environment.NewLine}"));
             }
