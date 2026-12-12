@@ -71,6 +71,7 @@ final class Model: ObservableObject {
     var onForgetPC: (String) -> Void = { _ in }
     var onAllowKeys: () -> Void = {}
     var onFinishSetup: () -> Void = {}
+    var onReachedLastSetupStep: () -> Void = {}
     var onRunSetup: () -> Void = {}
     var onLinkVia: (String) -> Void = { _ in }
 
@@ -818,7 +819,10 @@ struct SetupView: View {
                 }
                 Spacer()
                 Button(step == steps - 1 ? "Finish" : step == 3 && model.pcs.isEmpty ? "Skip for now" : "Continue") {
-                    if step == steps - 1 { model.onFinishSetup() } else { withAnimation(.smooth) { model.setupStep += 1 } }
+                    if step == steps - 1 { model.onFinishSetup() } else {
+                        withAnimation(.smooth) { model.setupStep += 1 }
+                        if model.setupStep == steps - 1 { model.onReachedLastSetupStep() }
+                    }
                 }
                 .buttonStyle(.glassProminent)
                 .disabled(step == 1 && model.devices.isEmpty)
@@ -907,7 +911,7 @@ struct SetupView: View {
     private var linkPC: some View {
         page("pc", "Link your PC", "So the two computers can hand the AirPods to each other, and for iPhone calls.") {
             VStack(alignment: .leading, spacing: 12) {
-                bullet("1.circle", "Install SoundBaton on your PC", "Run SoundBaton.exe on the PC. Keep it near this Mac (Bluetooth), or on the same Wi-Fi.")
+                bullet("1.circle", "Install SoundBaton on your PC", "Get SoundBaton-Setup.exe from soundbaton.com and run it on the PC. Keep the PC near this Mac (Bluetooth), or on the same Wi-Fi.")
                 bullet("2.circle", "Follow its setup to \"Link your Mac\"", "It finds this Mac by itself (\(model.macName)). Keep this window open.")
                 bullet("3.circle", "Confirm the code here", "Both screens show the same 6 digits. Click Link.")
                 Divider()

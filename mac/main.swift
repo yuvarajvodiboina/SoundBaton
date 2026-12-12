@@ -595,6 +595,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         model.macName = link.macName
         model.setupDone = defaults.bool(forKey: "setupDone2")
         model.onFinishSetup = { [weak self] in self?.defaults.set(true, forKey: "setupDone2"); self?.model.setupDone = true; self?.resizeWindow() }
+        // "Open at login" is recommended (and Windows' "Start with Windows" is on by default), so the
+        // first setup turns it on; the switch on that page is there to turn it off.
+        model.onReachedLastSetupStep = { [weak self] in
+            guard let self, !self.defaults.bool(forKey: "loginItemOffered") else { return }
+            self.defaults.set(true, forKey: "loginItemOffered")
+            if SMAppService.mainApp.status != .enabled { self.setOpenAtLogin(true) }
+        }
         model.onRunSetup = { [weak self] in self?.model.setupStep = 0; self?.model.setupDone = false; self?.resizeWindow() }
         model.keysAllowed = Media.canPressKeys
         model.onAllowKeys = { [weak self] in
