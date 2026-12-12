@@ -33,16 +33,19 @@ Download the latest release:
 
 | | File | Needs |
 |---|---|---|
-| Windows | `SoundBaton.exe` | Windows 10 (1809) or 11, x64. Nothing else to install: .NET is built in |
-| Mac | `SoundBaton-mac.zip` | macOS 26 or later |
+| Windows | `SoundBaton-Setup.exe` | Windows 10 (1809) or 11, x64. Nothing else to install: .NET is built in |
+| Mac | `SoundBaton.dmg` | macOS 26 or later |
 
-**Windows:** run `SoundBaton.exe`. It installs itself for your user (no admin), adds a Start menu
-entry, and shows up in Settings › Apps for uninstalling. If SmartScreen says "Windows protected
-your PC", choose **More info › Run anyway** (the release isn't code-signed yet).
+**Windows:** run `SoundBaton-Setup.exe`. It installs SoundBaton for your user (no admin), adds a
+Start menu entry, and lists it in Settings › Apps for uninstalling. If SmartScreen says "Windows
+protected your PC", choose **More info › Run anyway** (the release isn't code-signed yet).
 
-**Mac:** unzip and move SoundBaton to Applications. The first time, macOS may refuse to open it
-because it isn't notarized: open it once, then go to **System Settings › Privacy & Security** and
-choose **Open Anyway**.
+**Mac:** open `SoundBaton.dmg` and drag SoundBaton onto Applications. The first time, macOS may
+refuse to open it because it isn't notarized: open it once, then go to **System Settings › Privacy
+& Security** and choose **Open Anyway**.
+
+(`SoundBaton.exe` and `SoundBaton-mac.zip` in each release are what the apps download to update
+themselves; they work for a manual install too.)
 
 Then follow the setup on both computers: pair the AirPods with each one, and link the PC to the Mac
 by confirming the same 6-digit code on both screens.
@@ -69,6 +72,11 @@ dotnet publish windows/SoundBaton.csproj -c Release -r win-x64 -o dist/windows  
 # Mac (Xcode 26 command line tools)
 ALLOW_ADHOC=1 ./mac/build.sh        # output: dist/mac/SoundBaton.app
 ```
+
+Installers: `tools/make-dmg.sh dist/mac/SoundBaton.app dist/SoundBaton.dmg` on a Mac, and on
+Windows with [Inno Setup 6](https://jrsoftware.org/isinfo.php):
+`iscc /DSourceExe=<path to SoundBaton.exe> installer\windows\SoundBaton.iss` (writes
+`out\SoundBaton-Setup.exe`). CI builds both on every push.
 
 Tests (link crypto checked against shared reference values, so the two apps stay compatible;
 local-network check; release signature check). CI runs both on every push and before every release:

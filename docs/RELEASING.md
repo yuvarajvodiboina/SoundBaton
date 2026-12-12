@@ -32,7 +32,9 @@
    ```
 
 3. The **Release** workflow builds both apps, writes and signs `latest.json`, and publishes the
-   release with `SoundBaton.exe`, `SoundBaton-mac.zip`, `latest.json` and `latest.json.sig`.
+   release with `SoundBaton-Setup.exe` and `SoundBaton.dmg` (what people install from),
+   `SoundBaton.exe` and `SoundBaton-mac.zip` (what the apps update from), `latest.json` and
+   `latest.json.sig`.
 
 ## Checking a release by hand
 
