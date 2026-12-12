@@ -683,6 +683,8 @@ struct AboutPage: View {
             }
             Section {
                 Button(role: .destructive) { NSApp.terminate(nil) } label: { Text("Quit SoundBaton").foregroundStyle(.red) }
+                Button("Uninstall SoundBaton…") { Uninstaller.run() }
+                    .help("Moves SoundBaton to the Trash. You choose whether to delete its settings and the link to your PC too.")
             } footer: {
                 Text("Closing this window keeps SoundBaton running in the menu bar.").font(.caption).foregroundStyle(.secondary)
             }

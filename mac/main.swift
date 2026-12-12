@@ -299,6 +299,8 @@ enum Log {
     }()
 
     private static let lock = NSLock()
+    /// Set once uninstalling has deleted the log, so nothing writes a new one.
+    nonisolated(unsafe) static var off = false
 
     /// Thread-safe: the link queue and the main thread both log, and two unlocked writers
     /// overwrite each other's lines.
@@ -307,6 +309,7 @@ enum Log {
 
     static func write(_ s: String) {
         lock.lock(); defer { lock.unlock() }
+        if off { return }
         let line = "\(fmt.string(from: Date()))  \(s)\n"
         let fm = FileManager.default
         if let size = (try? fm.attributesOfItem(atPath: url.path))?[.size] as? Int, size > 512 * 1024 {
@@ -1200,6 +1203,55 @@ app.run()
 
 /// "Save diagnostics": a zip on the Desktop with the log, SoundBaton's settings (no keys: those live in
 /// their own private files) and basic system info, then shows it in Finder.
+/// Settings › Uninstall: takes SoundBaton out of Login Items, moves the app to the Trash and, if asked,
+/// deletes its settings, PC link keys and log. The AirPods stay paired with the Mac.
+@MainActor enum Uninstaller {
+    static func run() {
+        let alert = NSAlert()
+        alert.messageText = "Uninstall SoundBaton?"
+        alert.informativeText = "SoundBaton moves to the Trash and quits. Your AirPods stay paired with this Mac."
+        let box = NSButton(checkboxWithTitle: "Also delete my settings and the link to my PC", target: nil, action: nil)
+        box.state = .off
+        alert.accessoryView = box
+        alert.addButton(withTitle: "Uninstall")
+        alert.addButton(withTitle: "Cancel")
+        alert.buttons[0].hasDestructiveAction = true
+        NSApp.activate()
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let deleteData = box.state == .on
+
+        try? SMAppService.mainApp.unregister()
+        let app = Bundle.main.bundleURL
+        var trashed = true
+        do { try FileManager.default.trashItem(at: app, resultingItemURL: nil) }
+        catch { trashed = false; Log.write("uninstall: couldn't move the app to the Trash: \(error.localizedDescription)") }
+        if deleteData { removeData() } else { Log.write("uninstalled (settings kept)") }
+        if !trashed {
+            let a = NSAlert()
+            a.messageText = "Drag SoundBaton to the Trash"
+            a.informativeText = "SoundBaton couldn't move itself to the Trash. Drag it from Applications to the Trash to finish."
+            a.runModal()
+            NSWorkspace.shared.activateFileViewerSelecting([app])
+        }
+        exit(0)   // not terminate(): quitting normally would write the log and settings again
+    }
+
+    /// Everything SoundBaton keeps for this user, apart from the app itself.
+    static func removeData() {
+        Log.off = true
+        let fm = FileManager.default
+        let lib = fm.urls(for: .libraryDirectory, in: .userDomainMask)[0]
+        let id = Bundle.main.bundleIdentifier ?? "local.soundbaton.mac"
+        for path in ["Application Support/SoundBaton", "Caches/\(id)", "HTTPStorages/\(id)", "Saved Application State/\(id).savedState"] {
+            try? fm.removeItem(at: lib.appendingPathComponent(path))
+        }
+        try? fm.removeItem(at: Log.url)
+        try? fm.removeItem(at: Log.oldURL)
+        UserDefaults.standard.removePersistentDomain(forName: id)
+        UserDefaults.standard.synchronize()
+    }
+}
+
 enum Diagnostics {
     static func save() {
         let fm = FileManager.default
