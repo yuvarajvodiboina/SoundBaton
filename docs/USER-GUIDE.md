@@ -28,7 +28,9 @@ The AirPods have to be paired with each computer once, the normal way:
 ### Install
 
 - **Mac:** download `SoundBaton.dmg` from the [latest release](../../../releases/latest), open it
-  and drag **SoundBaton** onto **Applications**. Open it from Applications. If macOS says it can't check the app, go to
+  and drag **SoundBaton** onto **Applications**. Open it from Applications. (Updating by hand? Quit
+  SoundBaton first, **About › Quit SoundBaton**, or macOS can't replace it. Updates normally install
+  by themselves.) If macOS says it can't check the app, go to
   **System Settings › Privacy & Security**, scroll down and choose **Open Anyway**.
 - **Windows:** download and run `SoundBaton-Setup.exe` (it has everything it needs built in). If
   SmartScreen says "Windows protected your PC", choose **More info › Run anyway**. Setup installs
