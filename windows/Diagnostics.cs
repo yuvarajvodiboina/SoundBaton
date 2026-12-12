@@ -5,6 +5,9 @@ internal static class Diagnostics
 {
     public static void Run(Settings s, int bleSeconds, Action<string> output)
     {
+        // Every line also goes to the log, so "Save diagnostics" carries the last check.
+        var show = output;
+        output = line => { show(line); Log.Write($"check: {line.TrimEnd()}"); };
         output($"SoundBaton {typeof(Program).Assembly.GetName().Version}   Windows {Environment.OSVersion.Version}");
         output($"Headphones setting: '{s.DeviceName}'");
         output("");
