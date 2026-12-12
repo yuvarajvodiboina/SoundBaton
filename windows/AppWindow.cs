@@ -480,6 +480,7 @@ internal sealed class AppWindow : Window
             try
             {
                 var zip = Installer.SaveDiagnostics();
+                check.Text = $"Saved {Path.GetFileName(zip)} to your Desktop. Attach it to an email to yvodiboina@gmail.com. It has no keys or passwords.";
                 System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{zip}\"");
             }
             catch (Exception ex) { check.Text = "Couldn't save diagnostics: " + ex.Message; }
@@ -497,7 +498,8 @@ internal sealed class AppWindow : Window
         if (up != null) up.StatusChanged += () => Dispatcher.BeginInvoke(() => { if (up.Status.Length > 0) upStatus.Text = up.Status; });
         var upToggle = new FluentToggle(_s.AutoUpdate);
         upToggle.Toggled += v => { _s.AutoUpdate = v; _s.Save(); };
-        page.Children.Add(SettingCard(IcRefresh, "Install updates automatically", "Only releases signed by SoundBaton are installed. It waits until you're not listening", upToggle));
+        if (Updater.Enabled)   // a build without an update feed has nothing to switch on
+            page.Children.Add(SettingCard(IcRefresh, "Install updates automatically", "Only releases signed by SoundBaton are installed. It waits until you're not listening", upToggle));
         var upRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
         upRow.Children.Add(checkBtn);
         upStatus.Margin = new Thickness(12, 0, 0, 0); upStatus.VerticalAlignment = VerticalAlignment.Center;
