@@ -133,7 +133,13 @@ begin
   { A copy that installed itself (before this setup existed) listed itself in Settings > Apps
     under its own entry; this setup's entry replaces it. }
   if CurStep = ssPostInstall then
+  begin
     RegDeleteKeyIncludingSubkeys(HKCU, OldAppsKey);
+    { Settings > Apps > Uninstall runs SoundBaton's own questions, which open on top (this
+      uninstaller's could open minimized); it then runs this uninstaller with /SILENT. }
+    RegWriteStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\SoundBaton_is1',
+      'UninstallString', '"' + ExpandConstant('{app}\SoundBaton.exe') + '" --uninstall');
+  end;
 end;
 
 function DeleteDataAsked(): Boolean;

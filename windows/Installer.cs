@@ -152,6 +152,8 @@ internal static class Installer
                 using var s = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(SetupKey, true);
                 var sv = typeof(Installer).Assembly.GetName().Version;
                 if (s != null && sv != null) s.SetValue("DisplayVersion", $"{sv.Major}.{sv.Minor}.{sv.Build}");
+                // Uninstall asks its questions here, on top (see Ask), then runs the setup's uninstaller.
+                s?.SetValue("UninstallString", $"\"{ExePath}\" --uninstall");
             }
             catch (Exception ex) { Log.Write($"apps list entry: {ex.Message}"); }
             return;
@@ -177,18 +179,31 @@ internal static class Installer
     /// <summary>"SoundBaton.exe --uninstall" (from Settings › Apps): ask, close the running copy, remove everything.</summary>
     public static int UninstallFromCommandLine(bool quiet)
     {
-        if (!quiet && System.Windows.Forms.MessageBox.Show(
-                "Remove SoundBaton from this PC?\n\nYour AirPods stay paired with Windows. To stop your Mac listing this PC, unlink it in SoundBaton on the Mac.",
-                "Uninstall SoundBaton", System.Windows.Forms.MessageBoxButtons.OKCancel, System.Windows.Forms.MessageBoxIcon.Question)
+        if (!quiet && Ask("Remove SoundBaton from this PC?\n\nYour AirPods stay paired with Windows. To stop your Mac listing this PC, unlink it in SoundBaton on the Mac.",
+                System.Windows.Forms.MessageBoxButtons.OKCancel, System.Windows.Forms.MessageBoxDefaultButton.Button1)
             != System.Windows.Forms.DialogResult.OK) return 1;
         bool deleteData = Environment.GetCommandLineArgs().Contains("--delete-data", StringComparer.OrdinalIgnoreCase)
-            || (!quiet && System.Windows.Forms.MessageBox.Show(
-                "Also delete your SoundBaton settings and the link to your Mac?\n\nChoose No to keep them for the next time you install SoundBaton.",
-                "Uninstall SoundBaton", System.Windows.Forms.MessageBoxButtons.YesNo, System.Windows.Forms.MessageBoxIcon.Question,
-                System.Windows.Forms.MessageBoxDefaultButton.Button2) == System.Windows.Forms.DialogResult.Yes);
+            || (!quiet && Ask("Also delete your SoundBaton settings and the link to your Mac?\n\nChoose No to keep them for the next time you install SoundBaton.",
+                System.Windows.Forms.MessageBoxButtons.YesNo, System.Windows.Forms.MessageBoxDefaultButton.Button2) == System.Windows.Forms.DialogResult.Yes);
         QuitRunningCopy();
         Uninstall(() => { }, deleteData);
         return 0;
+    }
+
+    /// <summary>
+    /// A question that shows on top. Started from Settings › Apps, a plain message box (and the setup's
+    /// own uninstaller) could open minimized, as a taskbar button only, so Uninstall seemed to do nothing.
+    /// </summary>
+    private static System.Windows.Forms.DialogResult Ask(string text, System.Windows.Forms.MessageBoxButtons buttons, System.Windows.Forms.MessageBoxDefaultButton def)
+    {
+        using var owner = new System.Windows.Forms.Form
+        {
+            TopMost = true, ShowInTaskbar = false, FormBorderStyle = System.Windows.Forms.FormBorderStyle.None,
+            StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen, Size = new System.Drawing.Size(1, 1), Opacity = 0,
+        };
+        owner.Show();
+        owner.Activate();
+        return System.Windows.Forms.MessageBox.Show(owner, text, "Uninstall SoundBaton", buttons, System.Windows.Forms.MessageBoxIcon.Question, def);
     }
 
     /// <summary>Removes the startup entry, shortcut and installed files (and, if asked, the settings and Mac link), then quits.</summary>
