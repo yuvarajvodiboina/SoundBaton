@@ -63,6 +63,17 @@ Check(LinkText.TryNumber("17", out var n17) && n17 == 17 && !LinkText.TryNumber(
       && !LinkText.TryNumber("-2", out _) && !LinkText.TryNumber("٢", out _), "link numbers: plain ASCII digits only");
 Check(LinkText.Percent("-1") == -1 && LinkText.Percent("−1") == -1 && LinkText.Percent("55") == 55, "battery values with any minus sign");
 Check(LinkText.Percent("101") == -1 && LinkText.Percent("-5") == -1 && LinkText.Percent("x") == -1, "bad battery values");
+// AirPods status broadcasts. Bytes seen from real AirPods Pro 3: left pod in an ear at 90%, right in the closed case.
+byte[] Bytes(string hex) => hex.Split('-').Select(h => Convert.ToByte(h, 16)).ToArray();
+var pod = PodBroadcast.Parse(Bytes("07-19-01-27-20-22-F9-8F-10-00"), -60);
+Check(pod != null && pod.ModelName == "AirPods Pro 3", "broadcast: model");
+Check(pod != null && pod.FromLeft && pod.Left == 90 && pod.Right == null && pod.Case == null, "broadcast: the broadcasting pod's own battery is the low half");
+Check(pod != null && pod.LeftInEar && !pod.RightInEar, "broadcast: in ear goes with the broadcasting pod");
+var rightPod = PodBroadcast.Parse(Bytes("07-19-01-27-20-02-F9-8F-10-00"), -60);
+Check(rightPod != null && !rightPod.FromLeft && rightPod.Right == 90 && rightPod.Left == null && rightPod.RightInEar, "broadcast: same from the right pod");
+var both = PodBroadcast.Parse(Bytes("07-19-01-27-20-2B-86-55-10-00"), -60);
+Check(both != null && both.Left == 60 && both.Right == 80 && both.Case == 50 && both.LeftInEar && both.RightInEar && both.LeftCharging && !both.RightCharging && both.CaseCharging, "broadcast: both pods, case and charging");
+Check(PodBroadcast.Parse(Bytes("07-11-06-27-20-22-F9-8F-10-00"), -60) == null, "broadcast: other Apple frames are ignored");
 Check(LinkText.ShowName("Sam's AirPods - Find My") == "Sam's AirPods" && LinkText.ShowName("AirPods Pro") == "AirPods Pro", "AirPods names without the Find My suffix");
 Check(LinkText.TryPort("47821", out var port) && port == 47821, "a port from a discovery answer");
 Check(!LinkText.TryPort("0", out _) && !LinkText.TryPort("65536", out _) && !LinkText.TryPort("-1", out _) && !LinkText.TryPort("99999999999999999999", out _) && !LinkText.TryPort("x", out _), "bad ports are refused, not thrown");

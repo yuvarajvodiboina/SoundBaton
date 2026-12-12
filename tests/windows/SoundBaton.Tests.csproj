@@ -15,6 +15,7 @@
     <Compile Include="../../windows/LinkCrypto.cs" />
     <Compile Include="../../windows/LinkText.cs" />
     <Compile Include="../../windows/ReleaseCheck.cs" />
+    <Compile Include="../../windows/PodBroadcast.cs" />
     <None Include="../fixtures/**" LinkBase="fixtures" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
