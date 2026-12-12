@@ -602,6 +602,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             self.defaults.set(true, forKey: "loginItemOffered")
             if SMAppService.mainApp.status != .enabled { self.setOpenAtLogin(true) }
         }
+        Uninstaller.forgetAllPCs = { [weak self] in
+            guard let self else { return }
+            for id in self.link.pairedPCs.keys { self.link.forget(id) }
+        }
         model.onRunSetup = { [weak self] in self?.model.setupStep = 0; self?.model.setupDone = false; self?.resizeWindow() }
         model.keysAllowed = Media.canPressKeys
         model.onAllowKeys = { [weak self] in
@@ -1213,6 +1217,9 @@ app.run()
 /// Settings › Uninstall: takes SoundBaton out of Login Items, moves the app to the Trash and, if asked,
 /// deletes its settings, PC link keys and log. The AirPods stay paired with the Mac.
 @MainActor enum Uninstaller {
+    /// Set by the app: unlinks every PC (telling the ones that are connected).
+    static var forgetAllPCs: () -> Void = {}
+
     static func run() {
         let alert = NSAlert()
         alert.messageText = "Uninstall SoundBaton?"
@@ -1226,6 +1233,10 @@ app.run()
         NSApp.activate()
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         let deleteData = box.state == .on
+        if deleteData {   // tell the PC to forget this Mac too, so it doesn't keep looking for it
+            forgetAllPCs()
+            Thread.sleep(forTimeInterval: 1)
+        }
 
         try? SMAppService.mainApp.unregister()
         let app = Bundle.main.bundleURL
