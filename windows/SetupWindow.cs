@@ -224,6 +224,7 @@ internal sealed class SetupWindow : Window
                 var t = T("Looking for your Mac…", 14); t.Margin = new Thickness(12, 0, 0, 0); row.Children.Add(t);
                 body.Children.Add(CardBox(row));
             }
+            if (!link.Paired)          // once linked, the found Mac's "Link" button would only confuse
             foreach (var mac in link.Found)
                 body.Children.Add(SettingCard(IcLaptop, mac.Name,
                     mac.EndPoint != null && mac.BleAddress != 0 ? "Found on this network and over Bluetooth"
