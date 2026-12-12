@@ -223,7 +223,7 @@ internal sealed class MacLink : IDisposable
     private static IPEndPoint? ResolveFixed(string host)
     {
         var parts = host.Trim().Split(':');
-        int port = parts.Length > 1 && int.TryParse(parts[1], out var p) ? p : DiscoveryPort + 1;
+        int port = parts.Length > 1 && LinkText.TryPort(parts[1], out var p) ? p : DiscoveryPort + 1;
         var addr = IPAddress.TryParse(parts[0], out var ip) ? ip
             : Dns.GetHostAddresses(parts[0]).FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork);
         return addr == null ? null : new IPEndPoint(addr, port);
@@ -259,7 +259,8 @@ internal sealed class MacLink : IDisposable
             {
                 var from = new IPEndPoint(IPAddress.Any, 0);
                 var r = Encoding.ASCII.GetString(udp.Receive(ref from)).Trim().Split(' ');
-                if (r.Length < 4 || r[0] != "SOUNDBATON-MAC2" || !int.TryParse(r[1], out var port)) continue;
+                // Anyone on the network can answer: a bad port skips that answer, never the whole search.
+                if (r.Length < 4 || r[0] != "SOUNDBATON-MAC2" || !LinkText.TryPort(r[1], out var port)) continue;
                 if (onlyId != null && r[2] != onlyId) continue;
                 if (found.Any(f => f.Id == r[2])) continue;
                 string name;

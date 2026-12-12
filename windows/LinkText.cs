@@ -38,4 +38,11 @@ internal static class LinkText
     /// regional settings.</summary>
     public static bool TryNumber(string s, out long v) =>
         long.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out v);
+
+    /// <summary>A TCP port from the network or the settings: 1-65535, or false.</summary>
+    public static bool TryPort(string s, out int port)
+    {
+        port = TryNumber(s, out var v) && v is >= 1 and <= 65535 ? (int)v : 0;
+        return port != 0;
+    }
 }
