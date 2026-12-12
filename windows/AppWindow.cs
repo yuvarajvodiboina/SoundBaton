@@ -209,6 +209,8 @@ internal sealed class AppWindow : Window
                 : loc == "pc" ? (Green, "Connected to this PC")
                 : loc == "mac" ? (Accent, $"On {_engine.Link.MacName}")
                 : (TextTertiary, "Not connected");
+            if (loc != "pc" && !_engine.Busy && _engine.RecentConnectProblem is { Length: > 0 } problem)
+                (dot.Fill, statusText.Text) = (Orange, problem);
 
             var mac = _engine.MacState;
             bool macBattery = loc == "mac" && mac != null && (mac.Left >= 0 || mac.Right >= 0);

@@ -299,7 +299,12 @@ internal sealed class Engine : IDisposable
                 // Ask the Mac to pause and let go first, so Windows doesn't have to fight for them.
                 if (_link?.Send("WANT") == true) Thread.Sleep(400);
                 bool ok = BluetoothAudio.ConnectAndWait(_s.DeviceName, TimeSpan.FromSeconds(20), _s.MakeDefault);
-                if (!ok && !auto) Notify?.Invoke("Couldn't connect. Make sure the AirPods are out of the case, and try again.");
+                if (!ok && !auto)
+                {
+                    ConnectProblem = "Couldn't connect. Take them out of the case and try again.";
+                    _connectProblemAt = DateTime.UtcNow;
+                    Notify?.Invoke("Couldn't connect. Make sure the AirPods are out of the case, and try again.");
+                }
                 if (!ok && auto && _s.SwitchNotices && DateTime.UtcNow - _lastFailNotice > TimeSpan.FromMinutes(2))
                 {
                     _lastFailNotice = DateTime.UtcNow;
@@ -307,6 +312,7 @@ internal sealed class Engine : IDisposable
                 }
                 if (ok)
                 {
+                    ConnectProblem = "";
                     Log.Write($"connected in {(DateTime.UtcNow - started).TotalSeconds:F1} s");
                     if (auto && _s.SwitchNotices) Notify?.Invoke($"AirPods switched to this PC{(string.IsNullOrEmpty(LastTriggerApp) ? "" : $" for {LastTriggerApp}")}.");
                 }
@@ -327,6 +333,11 @@ internal sealed class Engine : IDisposable
     }
 
     public bool Busy => Volatile.Read(ref _busy) == 1;
+
+    /// <summary>Why the last connect you asked for failed, for the Home page (notifications can be hidden). Cleared once connected.</summary>
+    public string ConnectProblem { get; private set; } = "";
+    private DateTime _connectProblemAt;
+    public string RecentConnectProblem => DateTime.UtcNow - _connectProblemAt < TimeSpan.FromMinutes(2) ? ConnectProblem : "";
 
     public void RunDisconnect()
     {
