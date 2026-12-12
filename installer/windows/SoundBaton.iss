@@ -1,5 +1,7 @@
 ; SoundBaton for Windows: setup wizard (Inno Setup 6).
 ;   iscc /DAppVersion=2.7.1 /DSourceExe=..\..\out\SoundBaton.exe installer\windows\SoundBaton.iss
+; Settings and the Mac link live in %APPDATA%\SoundBaton. Setup offers to start fresh when it finds
+; them; the uninstaller asks whether to delete them (or deletes them when given /DELETEDATA).
 ; Per-user install, no admin: the same folder the app installs itself to
 ; (%LOCALAPPDATA%\Programs\SoundBaton), so self-updates keep working. "Start with Windows" stays
 ; the app's own setting (its setup turns it on); settings in %APPDATA%\SoundBaton are kept on uninstall.
@@ -24,6 +26,9 @@ VersionInfoVersion={#AppVersion}
 VersionInfoDescription=SoundBaton Setup
 DefaultDirName={localappdata}\Programs\SoundBaton
 UsePreviousAppDir=no
+; Show the welcome page even on an upgrade (Inno Setup 6 hides it by default), so opening the
+; setup always shows a window before anything is installed.
+DisableWelcomePage=no
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
@@ -64,6 +69,35 @@ const
   ApprovedKey = 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run';
   OldAppsKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\SoundBaton';
 
+var
+  DataPage: TInputOptionWizardPage;
+
+function DataDir(): String;
+begin
+  Result := ExpandConstant('{userappdata}\SoundBaton');
+end;
+
+function HasData(): Boolean;
+begin
+  Result := FileExists(DataDir() + '\settings.json');
+end;
+
+procedure InitializeWizard();
+begin
+  DataPage := CreateInputOptionPage(wpWelcome,
+    'Your SoundBaton settings', 'SoundBaton was set up on this PC before.',
+    'Keep your settings and the link to your Mac, or start fresh and set SoundBaton up again after installing.',
+    True, False);
+  DataPage.Add('Keep my settings and the link to my Mac');
+  DataPage.Add('Start fresh: delete them (link the Mac again afterwards)');
+  DataPage.Values[0] := True;
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (PageID = DataPage.ID) and not HasData();
+end;
+
 { Ask a running SoundBaton to quit (it saves its state and unmutes the speakers) instead of
   letting Windows close it, which it can't tell from a shutdown. }
 procedure QuitRunning();
@@ -77,6 +111,8 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   QuitRunning();
+  if HasData() and DataPage.Values[1] then
+    DelTree(DataDir(), True, True, True);
   Result := '';
 end;
 
@@ -88,10 +124,25 @@ begin
     RegDeleteKeyIncludingSubkeys(HKCU, OldAppsKey);
 end;
 
+function DeleteDataAsked(): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/DELETEDATA') = 0 then Result := True;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then
   begin
+    if DirExists(ExpandConstant('{userappdata}\SoundBaton')) then
+      if DeleteDataAsked() or (not UninstallSilent() and (MsgBox(
+          'Also delete your SoundBaton settings and the link to your Mac?' + #13#10#13#10 +
+          'Choose No to keep them for the next time you install SoundBaton.',
+          mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES)) then
+        DelTree(ExpandConstant('{userappdata}\SoundBaton'), True, True, True);
     RegDeleteValue(HKCU, RunKey, 'SoundBaton');
     RegDeleteValue(HKCU, ApprovedKey, 'SoundBaton');
     RegDeleteKeyIncludingSubkeys(HKCU, OldAppsKey);
