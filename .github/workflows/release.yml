@@ -1,6 +1,8 @@
 name: Release
 
 # Push a tag like v2.6.1 to build both apps, sign the update manifest and publish a release.
+# People install from SoundBaton-Setup.exe (Windows) and SoundBaton.dmg (Mac); the apps update
+# themselves from SoundBaton.exe and SoundBaton-mac.zip, checked against the signed latest.json.
 # Needs the repository secret RELEASE_SIGNING_KEY (private key from tools/release-sign.swift keygen).
 on:
   push:
@@ -33,10 +35,23 @@ jobs:
           [ "$size" -gt 40000000 ] || { echo "SoundBaton.exe is only $size bytes: .NET isn't bundled"; exit 1; }
       - name: Test
         run: dotnet run --project tests/windows -c Release
+      - name: Version
+        shell: bash
+        run: echo "APP_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - name: Build the setup wizard
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE) { exit 1 } }
+          & $iscc /Q "/DAppVersion=$env:APP_VERSION" "/DSourceExe=$PWD\out\SoundBaton.exe" installer\windows\SoundBaton.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-Item out\SoundBaton-Setup.exe
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows
-          path: out/SoundBaton.exe
+          path: |
+            out/SoundBaton.exe
+            out/SoundBaton-Setup.exe
 
   # Builds the Mac app, then signs the manifest and publishes, all on one Mac runner: Mac runners
   # can be scarce, and waiting for a second one has failed a release before.
@@ -53,6 +68,7 @@ jobs:
           UPDATE_FEED="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/" ./mac/build.sh
           mkdir -p release
           ditto -c -k --keepParent dist/mac/SoundBaton.app release/SoundBaton-mac.zip
+          tools/make-dmg.sh dist/mac/SoundBaton.app release/SoundBaton.dmg
       - name: Test
         run: tests/mac/run.sh
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -68,4 +84,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" --title "SoundBaton ${GITHUB_REF_NAME#v}" --generate-notes \
+            release/SoundBaton-Setup.exe release/SoundBaton.dmg \
             release/SoundBaton.exe release/SoundBaton-mac.zip release/latest.json release/latest.json.sig

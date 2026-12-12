@@ -29,6 +29,22 @@ jobs:
           [ "$size" -gt 40000000 ] || { echo "SoundBaton.exe is only $size bytes: .NET isn't bundled"; exit 1; }
       - name: Test
         run: dotnet run --project tests/windows -c Release
+      - name: Version
+        shell: bash
+        run: echo "APP_VERSION=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' windows/SoundBaton.csproj)" >> "$GITHUB_ENV"
+      - name: Build the setup wizard
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE) { exit 1 } }
+          & $iscc /Q "/DAppVersion=$env:APP_VERSION" "/DSourceExe=$PWD\out\SoundBaton.exe" installer\windows\SoundBaton.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-Item out\SoundBaton-Setup.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-test-build
+          path: out/SoundBaton-Setup.exe
+          retention-days: 7
 
   mac:
     runs-on: macos-26
@@ -38,3 +54,10 @@ jobs:
         run: ALLOW_ADHOC=1 ./mac/build.sh
       - name: Test
         run: tests/mac/run.sh
+      - name: Disk image
+        run: tools/make-dmg.sh dist/mac/SoundBaton.app dist/SoundBaton.dmg
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-test-build
+          path: dist/SoundBaton.dmg
+          retention-days: 7
