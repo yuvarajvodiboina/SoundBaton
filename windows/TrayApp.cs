@@ -55,6 +55,12 @@ internal sealed class TrayApp : ApplicationContext
         Log.Write($"SoundBaton {typeof(TrayApp).Assembly.GetName().Version} started from {Environment.ProcessPath}. Device pattern '{_s.DeviceName}'.");
         Listen(Installer.QuitEventName, () => ExitThread());
         Listen(Installer.ShowEventName, () => ShowWindow());
+        // Reinstalled with kept settings: the uninstaller took the startup entry away; put back your choice.
+        if (_s.SetupDone && _s.StartAtSignIn == true && !Settings.StartWithWindows)
+        {
+            Settings.StartWithWindows = true;
+            Log.Write("start with Windows: restored (your setting)");
+        }
         if (!_s.SetupDone) ShowSetup();
         else if (!startHidden) ShowWindow();
     }

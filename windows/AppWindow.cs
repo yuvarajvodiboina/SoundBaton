@@ -291,7 +291,7 @@ internal sealed class AppWindow : Window
         page.Children.Add(SettingCard(IcBattery, "Low battery notice", "When an AirPod drops to 10%", Tog(_s.LowBatteryAlert, v => _s.LowBatteryAlert = v)));
         page.Children.Add(SettingCard(IcKeyboard, "Ctrl+Alt+A switches the AirPods", "Sends them to your Mac when they're here, otherwise connects them. Works from any app", Tog(_s.Hotkey, v => { _s.Hotkey = v; _setHotkey(v); })));
         var startup = new FluentToggle(Settings.StartWithWindows);
-        startup.Toggled += v => Settings.SetStartWithWindows(v, userChoice: true);
+        startup.Toggled += v => { Settings.SetStartWithWindows(v, userChoice: true); _s.StartAtSignIn = v; _s.Save(); };
         page.Children.Add(SettingCard(IcPower, "Start with Windows", "Runs quietly in the system tray", startup));
 
         page.Children.Add(SectionHeader("AirPods"));

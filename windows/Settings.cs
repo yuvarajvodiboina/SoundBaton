@@ -70,6 +70,11 @@ internal sealed class Settings
     public string MacKey { get; set; } = "";
     /// <summary>First-run setup finished (or skipped).</summary>
     public bool SetupDone { get; set; }
+    /// <summary>
+    /// Your Start with Windows choice (null = never chosen here). Uninstalling removes the startup
+    /// entry; a reinstall that keeps the settings puts it back from this.
+    /// </summary>
+    public bool? StartAtSignIn { get; set; }
     /// <summary>Optional fixed address of the Mac (e.g. "192.168.1.20"); empty = find it automatically.</summary>
     public string MacHost { get; set; } = "";
 

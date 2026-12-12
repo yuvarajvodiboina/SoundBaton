@@ -261,9 +261,9 @@ internal sealed class SetupWindow : Window
     {
         var sp = Header(IcSettings, "A few choices", "You can change these any time in SoundBaton › Settings.");
         // First setup: on by default. Running the guide again shows (and keeps) your current choice.
-        if (!_s.SetupDone && !Settings.StartWithWindows) Settings.StartWithWindows = true;
+        if (!_s.SetupDone && !Settings.StartWithWindows) { Settings.StartWithWindows = true; _s.StartAtSignIn = true; _s.Save(); }
         var start = new FluentToggle(Settings.StartWithWindows);
-        start.Toggled += v => Settings.SetStartWithWindows(v, userChoice: true);
+        start.Toggled += v => { Settings.SetStartWithWindows(v, userChoice: true); _s.StartAtSignIn = v; _s.Save(); };
         sp.Children.Add(SettingCard(IcPower, "Start with Windows", "Recommended, so switching always works", start));
         var auto = new FluentToggle(_s.AutoSwitch); auto.Toggled += v => { _s.AutoSwitch = v; _s.Save(); };
         sp.Children.Add(SettingCard(IcSwitch, "Switch to this PC when it plays sound", "Whoever starts playing last gets the AirPods", auto));
