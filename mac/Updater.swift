@@ -112,7 +112,7 @@ final class Updater: @unchecked Sendable {   // state is only touched on the mai
                 status("Installing SoundBaton \(m.version)…")
                 try await MainActor.run { try self.install(newApp) }
             } catch {
-                Log.write("update check: \(error.localizedDescription)")
+                Log.write(error is NotPublished ? "update check: no release published yet" : "update check: \(error.localizedDescription)")
                 status(!manual ? "" : error is NotPublished
                        ? "No release to update from yet. You have the newest version you can get."
                        : "Couldn't check for updates. Are you online?")
