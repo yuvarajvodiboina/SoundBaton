@@ -80,6 +80,12 @@ Left, right and case battery are on the Mac's **Overview** and the PC's **Home**
 When the AirPods are on the other computer, SoundBaton shows what that computer last read. You get a
 notice when an AirPod drops to 10%.
 
+The PC can show the battery even when the AirPods aren't connected to it: the AirPods broadcast their
+levels to everything nearby, the same way an iPhone shows them when you open the case. Home then says
+"nearby, not connected". Each broadcast comes from one AirPod, which always sends its own level but
+not always the other's (for example when the other is in the closed case), so one side may show "--".
+Levels older than 10 minutes aren't shown.
+
 ## 3. Settings
 
 Mac: **Switching** and **Windows PC** pages. Windows: **Settings** and **Mac link** pages.
