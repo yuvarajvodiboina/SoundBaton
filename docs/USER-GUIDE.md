@@ -132,19 +132,14 @@ yvodiboina@gmail.com.
 
 ## 6. Uninstall
 
-- **Windows:** **Settings › Apps › Installed apps › SoundBaton › Uninstall**. This removes the app,
-  its Start menu entry and its startup entry. Your settings stay in `%APPDATA%\SoundBaton` in case you
-  install it again; delete that folder to remove them too.
-- **Mac:** quit SoundBaton (**About › Quit SoundBaton**) and move it from Applications to the Bin. To
-  remove its settings too:
-
-  ```bash
-  defaults delete local.soundbaton.mac
-  ```
-
-  ```bash
-  rm -rf ~/Library/Application\ Support/SoundBaton ~/Library/Logs/SoundBaton.log ~/Library/Logs/SoundBaton.old.log
-  ```
+- **Windows:** **Settings › Apps › Installed apps › SoundBaton › Uninstall**, or **Help › Uninstall
+  SoundBaton** in the app. This removes the app, its Start menu entry and its startup entry, then asks
+  whether to also delete your settings and the link to your Mac (`%APPDATA%\SoundBaton`). Choose No to
+  keep them for the next time you install. Running the setup again over an earlier install also lets
+  you keep your settings or start fresh.
+- **Mac:** **About › Uninstall SoundBaton…** takes it out of Login Items and moves it to the Bin. Tick
+  **Also delete my settings and the link to my PC** to remove its settings, link keys and log too.
+  Moving the app to the Bin by hand (after **About › Quit SoundBaton**) keeps the settings.
 
 Unlink first if you want the other computer to forget this one. Unlinking while both computers
 are running removes the link on both.
