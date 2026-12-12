@@ -3,7 +3,8 @@
 Thanks for helping. A few notes:
 
 - **Bugs:** open an issue and attach the zip from **Save diagnostics** (both computers if the
-  problem involves the link). Say what you did, what you expected and what happened.
+  problem involves the link). Say what you did, what you expected and what happened. If you'd
+  rather not post it in public, email it to yvodiboina@gmail.com instead.
 - **Code:** keep the Mac and Windows apps in step. The link protocol is shared (see the comments
   at the top of `mac/Link.swift` and `windows/MacLink.cs`); a new message has to be ignored safely
   by the older version on the other side.

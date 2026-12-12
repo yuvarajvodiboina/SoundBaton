@@ -92,6 +92,9 @@ Both apps have **Save diagnostics** (Help & about on Windows, About on the Mac):
 Desktop with the log and settings, link keys removed, to attach to an issue. The log contains your
 device names, so read it before sharing.
 
+User guide: [soundbaton.com/guide](https://soundbaton.com/guide/). Help: open an issue, or email
+yvodiboina@gmail.com.
+
 ## License
 
 [MIT](LICENSE) © 2026 CodeHorizon

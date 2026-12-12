@@ -3,7 +3,7 @@
 ## Reporting a problem
 
 Please report security issues privately through **GitHub › Security › Report a vulnerability**
-on this repository, not in a public issue.
+on this repository, or by email to yvodiboina@gmail.com, not in a public issue.
 
 ## How SoundBaton protects the link
 

@@ -125,7 +125,8 @@ open **Mac link**, choose **Unlink**, then link again.
 
 **Still stuck?** Use **Save diagnostics** (**About** on the Mac, **Help & about** on Windows). It
 saves a zip to your Desktop with the activity log and settings, with link keys removed. Read it
-before you share it: the log contains your device names. Attach it to an issue.
+before you share it: the log contains your device names. Attach it to an issue, or email it to
+yvodiboina@gmail.com.
 
 ## 6. Uninstall
 
