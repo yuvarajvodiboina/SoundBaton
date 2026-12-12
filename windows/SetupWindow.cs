@@ -135,7 +135,7 @@ internal sealed class SetupWindow : Window
         var sp = new StackPanel();
         var t = Title("Welcome to SoundBaton"); sp.Children.Add(t);
         var st = T("Your AirPods, shared smoothly between this PC and your Mac.", 14, color: TextSecondary, wrap: true); st.Margin = new Thickness(0, 6, 0, 26); sp.Children.Add(st);
-        sp.Children.Add(Feature(IcSwitch, "Automatic switching", "Start playing on either computer and the AirPods come to it, like iPhone ↔ Mac."));
+        sp.Children.Add(Feature(IcSwitch, "Automatic switching", "Start playing on either computer and the AirPods come to it, like iPhone\u00a0↔\u00a0Mac."));
         sp.Children.Add(Feature(IcPhone, "iPhone calls come first", "When your iPhone rings they go to your Mac and iPhone, then come back and playback resumes."));
         sp.Children.Add(Feature(IcLock, "Lock when you want", "Keep them on one computer, whatever the other one plays."));
         sp.Children.Add(Feature(IcBattery, "Battery at a glance", "Left, right and case, right here and above the clock."));
