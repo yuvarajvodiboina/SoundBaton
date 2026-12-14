@@ -582,7 +582,9 @@ internal sealed class Engine : IDisposable
     /// <summary>The Mac started playing and is about to connect: pause here and let go at once.</summary>
     private void OnMacWants()
     {
-        if (_inCall || LockTo == "pc" || !Connected || Volatile.Read(ref _busy) == 1) return;
+        string? why = _inCall ? "in an iPhone call" : LockTo == "pc" ? "kept on this PC" : !Connected ? "not connected here, nothing to release"
+            : Volatile.Read(ref _busy) == 1 ? "busy connecting or disconnecting" : null;
+        if (why != null) { Log.Write($"Mac wants the AirPods -> {why}"); return; }
         _skipPauseCheckUntil = DateTime.UtcNow.AddSeconds(5);   // we pause here ourselves
         _attemptedRun = _soundStart;
         bool sounding = DateTime.UtcNow - _lastSound < TimeSpan.FromSeconds(1);
