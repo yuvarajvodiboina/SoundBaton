@@ -786,6 +786,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var peerState: PeerState?
     private var pairAnswer: ((Bool) -> Void)?
     private var sentState = ""
+    private var sentStateAt = Date.distantPast
 
     private func refreshLinkModel() {
         let online = Set(link.peers)
@@ -799,13 +800,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         refreshModel()
     }
 
-    /// Tells the PC whether the AirPods are here and the battery macOS reads (only when it changes).
+    /// Tells the PC whether the AirPods are here and the battery macOS reads: when it changes, and
+    /// again every 10 s. The PC trusts a state for 30 s only, so without the repeat it would stop
+    /// seeing "playing here" half a minute into a song and take the AirPods mid-song.
     private func sendState(connected: Bool) {
         guard !link.peers.isEmpty else { return }
         let b = connected ? (model.left ?? model.single ?? -1, model.right ?? model.single ?? -1, model.caseLevel ?? -1) : (-1, -1, -1)
-        let playingHere = connected && Date().timeIntervalSince(lastPlaying) < 4
+        let now = Date()
+        let playingHere = connected && now.timeIntervalSince(lastPlaying) < 4
         let s = "STATE \(connected ? 1 : 0) \(b.0) \(b.1) \(b.2) \(playingHere ? 1 : 0)"
-        if s != sentState { sentState = s; link.send(s) }
+        if s != sentState || now.timeIntervalSince(sentStateAt) > 10 { sentState = s; sentStateAt = now; link.send(s) }
     }
 
     // MARK: Loop

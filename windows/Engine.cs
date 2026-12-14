@@ -108,6 +108,8 @@ internal sealed class Engine : IDisposable
     /// <summary>What the Mac last said (has the AirPods? battery it reads). Null until linked.</summary>
     public PeerState? MacState { get; private set; }
     private string _sentState = "";
+    private DateTime _sentStateAt = DateTime.MinValue;
+    private static readonly TimeSpan StateRepeat = TimeSpan.FromSeconds(10);
 
     public string? BleError => _ble.Error;
 
@@ -186,14 +188,16 @@ internal sealed class Engine : IDisposable
                 }
             }
 
-            // Tell the Mac where the AirPods are and the battery we see (only when it changes).
+            // Tell the Mac where the AirPods are and the battery we see: when it changes, and again
+            // every 10 s. The Mac trusts a state for 30 s only, so without the repeat it would stop
+            // seeing "playing here" half a minute into a song and take the AirPods mid-song.
             if (_link.Connected)
             {
                 var p = _lastPods != null && now - _lastPods.SeenAt < TimeSpan.FromMinutes(3) ? _lastPods : null;
                 bool playingHere = Connected && now - _lastSound < TimeSpan.FromSeconds(4);
                 // Invariant: some regional settings write -1 with a Unicode minus sign.
                 var state = string.Create(CultureInfo.InvariantCulture, $"STATE {(Connected ? 1 : 0)} {p?.Left ?? -1} {p?.Right ?? -1} {p?.Case ?? -1} {(playingHere ? 1 : 0)}");
-                if (state != _sentState && _link.Send(state)) _sentState = state;
+                if ((state != _sentState || now - _sentStateAt > StateRepeat) && _link.Send(state)) { _sentState = state; _sentStateAt = now; }
             }
 
             if (Volatile.Read(ref _busy) == 1) return;
