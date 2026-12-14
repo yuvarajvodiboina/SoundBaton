@@ -631,7 +631,7 @@ struct PCPage: View {
             } header: {
                 Text("What the link does")
             } footer: {
-                Text("Only PCs you approve can talk to SoundBaton, and every message is signed, so nothing else on your network can control it.")
+                Text("Only PCs you approve can talk to SoundBaton, and every message is encrypted, so nothing else on your network can control it.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

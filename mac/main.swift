@@ -776,14 +776,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var pairAnswer: ((Bool) -> Void)?
     private var sentState = ""
     private var sentStateAt = Date.distantPast
+    private var wasOnline = false
 
     private func refreshLinkModel() {
         let online = Set(link.peers)
         model.pcVia = link.peerVia
         model.pcs = link.pairedPCs.map { LinkedPC(id: $0.key, name: $0.value, online: online.contains($0.value)) }
             .sorted { $0.name < $1.name }
+        // "Offline since": the moment the link was last up, so save it while up and as it drops.
+        if !online.isEmpty || wasOnline { defaults.set(Date().timeIntervalSince1970, forKey: "pcLastSeen") }
+        wasOnline = !online.isEmpty
         if online.isEmpty { peerState = nil }
-        else { defaults.set(Date().timeIntervalSince1970, forKey: "pcLastSeen") }
         let seen = defaults.double(forKey: "pcLastSeen")
         model.pcLastSeen = seen > 0 ? Date(timeIntervalSince1970: seen) : nil
         refreshModel()
@@ -883,6 +886,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
 
         sendState(connected: connected)
+        if !link.peers.isEmpty, now.timeIntervalSince1970 - defaults.double(forKey: "pcLastSeen") > 60 {
+            defaults.set(now.timeIntervalSince1970, forKey: "pcLastSeen")
+        }
 
         if connected, now.timeIntervalSince(lastBatteryCheck) > 60 {
             lastBatteryCheck = now

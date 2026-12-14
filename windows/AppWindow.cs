@@ -363,7 +363,7 @@ internal sealed class AppWindow : Window
         var body = new StackPanel { Margin = new Thickness(0, 20, 0, 0) };
         page.Children.Add(body);
         var security = SettingCard(IcShield, "Secure link",
-            "You approve the link once on the Mac by checking a 6-digit code. After that every message is signed and checked, so nothing else on your network can control SoundBaton. The key is stored encrypted for your Windows account.",
+            "You approve the link once on the Mac by checking a 6-digit code. After that every message is encrypted and checked, so nothing else on your network can control SoundBaton. The key is stored encrypted for your Windows account.",
             new Border());
         security.Margin = new Thickness(0, 4, 0, 4);
         page.Children.Add(security);
