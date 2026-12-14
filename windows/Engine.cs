@@ -504,10 +504,12 @@ internal sealed class Engine : IDisposable
         if (!_s.CallHandoff || !Connected) { _callHandoff = false; return false; }
         _callHandoff = true;
         _attemptedRun = _soundStart;  // the paused audio must not pull them back
-        // Answer the Mac at once; pause and disconnect in the background.
-        Interlocked.Exchange(ref _busy, 1);
+        // Answer the Mac at once; pause and disconnect in the background. If a connect or disconnect
+        // is still running, let it finish first (up to 25 s), so the two never overlap and the
+        // other one's "done" can't clear the busy flag in the middle of this.
         ThreadPool.QueueUserWorkItem(_ =>
         {
+            for (int i = 0; i < 250 && Interlocked.CompareExchange(ref _busy, 1, 0) != 0; i++) Thread.Sleep(100);
             try
             {
                 _callPaused = MediaControl.PauseAll();
