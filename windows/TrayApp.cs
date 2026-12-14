@@ -140,7 +140,7 @@ internal sealed class TrayApp : ApplicationContext
         if (_engine?.CanSendToMac == true)
             _menu.Items.Add(new ToolStripMenuItem($"Send to {_engine.Link.MacName}", null, (_, _) => _engine!.SendToMac())
             { ShortcutKeyDisplayString = _s.Hotkey ? "Ctrl+Alt+A" : null, Font = new Font(_menu.Font, FontStyle.Bold) });
-        _menu.Items.Add(new ToolStripMenuItem(on ? "Disconnect" : "Connect", null, (_, _) => _engine!.Toggle())
+        _menu.Items.Add(new ToolStripMenuItem(on ? "Disconnect" : "Connect", null, (_, _) => _engine!.Toggle("tray menu"))
         { ShortcutKeyDisplayString = _s.Hotkey && _engine?.CanSendToMac != true ? "Ctrl+Alt+A" : null, Enabled = ep != null });
 
         var lockMenu = new ToolStripMenuItem("Keep AirPods on");
@@ -169,7 +169,7 @@ internal sealed class TrayApp : ApplicationContext
         if (st == null && !force) return;
         if (_popup == null || _popup.IsDisposed)
         {
-            _popup = new BatteryPopup(_engine.Toggle);
+            _popup = new BatteryPopup(() => _engine.Toggle("battery pop-up"));
         }
         _popup.UpdateStatus(st, _engine.Connected);
         _popup.ShowNearTray();

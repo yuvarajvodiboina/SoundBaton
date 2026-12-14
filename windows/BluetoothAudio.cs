@@ -250,6 +250,18 @@ internal static class BluetoothAudio
             }
             Thread.Sleep(120);
         }
+        // Windows often finishes a few seconds late: look once more before calling it a failure.
+        var grace = DateTime.UtcNow.AddSeconds(8);
+        while (DateTime.UtcNow < grace && keepGoing?.Invoke() != false)
+        {
+            if (Find(namePattern) is { IsConnected: true } late)
+            {
+                Log.Write("connected (a little late)");
+                if (makeDefault) SetDefault(late.EndpointId);
+                return true;
+            }
+            Thread.Sleep(250);
+        }
         Log.Write("Connect request sent but the headset did not become active in time");
         return false;
     }

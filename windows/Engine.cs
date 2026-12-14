@@ -20,6 +20,8 @@ internal sealed class Engine : IDisposable
     private DateTime _lastEndpointCheck = DateTime.MinValue;
     private int _busy;                                    // 1 while a connect/disconnect runs
     private DateTime _lostAt = DateTime.MinValue;         // when the AirPods last left this PC
+    private bool _personalSound;                          // what's playing started on your own headset
+    private bool _reportedPlaying;
     private DateTime _attemptedRun = DateTime.MinValue;   // sound run we already tried to switch for
     private DateTime _pauseCheckAt = DateTime.MinValue;
 
@@ -90,7 +92,7 @@ internal sealed class Engine : IDisposable
             Log.Write("The Mac sent the AirPods here");
             if (LockTo != "off") SetLock("off");
             LastTriggerApp = "";
-            RunConnect();
+            RunConnect(why: "the Mac sent them");
         };
         _link.StatusChanged += () => StateChanged?.Invoke();
         _link.Linked += () => { _link.Send(string.Create(CultureInfo.InvariantCulture, $"LOCK {LockTo} {_s.LockTime}")); _sentState = ""; };
@@ -166,6 +168,7 @@ internal sealed class Engine : IDisposable
                 if (now - _lastSound > TimeSpan.FromSeconds(1.5)) { _soundStart = now; _soundApp = app; } // new run of sound
                 _lastSound = now;
             }
+            else if (_personalSound && now - _lastSound > TimeSpan.FromSeconds(10)) _personalSound = false;
 
             // Like Apple's switching: when the AirPods leave, stop the PC blasting out of its speakers.
             if (_pauseCheckAt != DateTime.MinValue && now >= _pauseCheckAt)
@@ -194,7 +197,14 @@ internal sealed class Engine : IDisposable
             if (_link.Connected)
             {
                 var p = _lastPods != null && now - _lastPods.SeenAt < TimeSpan.FromMinutes(3) ? _lastPods : null;
-                bool playingHere = Connected && now - _lastSound < TimeSpan.FromSeconds(4);
+                // Sound that started on your own headset (and that Windows then moved onto the AirPods
+                // when they connected) doesn't count: you didn't choose to play it on the AirPods.
+                bool playingHere = Connected && now - _lastSound < TimeSpan.FromSeconds(4) && !_personalSound;
+                if (playingHere != _reportedPlaying)
+                {
+                    _reportedPlaying = playingHere;
+                    Log.Write(playingHere ? $"telling the Mac: {_soundApp ?? "PC"} is playing on the AirPods here" : "telling the Mac: nothing new is playing on the AirPods here");
+                }
                 // Invariant: some regional settings write -1 with a Unicode minus sign.
                 var state = string.Create(CultureInfo.InvariantCulture, $"STATE {(Connected ? 1 : 0)} {p?.Left ?? -1} {p?.Right ?? -1} {p?.Case ?? -1} {(playingHere ? 1 : 0)}");
                 if ((state != _sentState || now - _sentStateAt > StateRepeat) && _link.Send(state)) { _sentState = state; _sentStateAt = now; }
@@ -208,7 +218,7 @@ internal sealed class Engine : IDisposable
             {
                 _lockRetryAt = now + TimeSpan.FromSeconds(30);
                 Log.Write("Locked to this PC -> taking the AirPods back");
-                RunConnect(auto: true, forLock: true);
+                RunConnect(auto: true, forLock: true, why: "kept on this PC");
                 return;
             }
             if (!_inCall && LockTo == "mac" && Connected)
@@ -234,6 +244,7 @@ internal sealed class Engine : IDisposable
                 if (otherHeadphones && sustained && freshRun && _attemptedRun != _soundStart)
                 {
                     _attemptedRun = _soundStart;          // once per run of sound
+                    _personalSound = true;                // until 10 s of silence (films have quiet scenes)
                     Log.Write($"{_soundApp ?? "PC"} playing on {output!.Value.Name} (your own headset or device, not the PC's speakers) -> not taking the AirPods");
                 }
                 // Ignored app (emulators, VMs, or ones you chose): never switches.
@@ -250,8 +261,8 @@ internal sealed class Engine : IDisposable
                     _attemptedRun = _soundStart;
                     LastTriggerApp = _soundApp ?? "";
                     Log.Write($"{_soundApp ?? "PC"} started playing, but the Mac is playing on the AirPods -> not interrupting, offering");
-                    if (_s.SwitchNotices)
-                        Offer?.Invoke($"Your Mac is using the AirPods. Click to switch them to this PC.", () => RunConnect());
+                    // Always shown, even with switch notices off: otherwise nothing at all would happen.
+                    Offer?.Invoke($"Your Mac is using the AirPods. Click to switch them to this PC.", () => RunConnect(why: "you chose Switch to this PC"));
                 }
                 if (_s.SetupDone && _s.AutoSwitch && !otherHeadphones && !ignored && !macBusy && Endpoint != null && sustained && nearbyOk
                     && now - _lastAttempt > TimeSpan.FromSeconds(_s.CooldownSeconds))
@@ -260,7 +271,7 @@ internal sealed class Engine : IDisposable
                     _attemptedRun = _soundStart;
                     LastTriggerApp = _soundApp ?? "";
                     Log.Write($"{_soundApp ?? "PC"} started playing (level {level:F3}) -> switching AirPods to this PC");
-                    RunConnect(auto: true);
+                    RunConnect(auto: true, why: $"{_soundApp ?? "PC"} started playing");
                 }
             }
             // (Not while locked to this PC, or the lock would take them straight back every few
@@ -280,9 +291,10 @@ internal sealed class Engine : IDisposable
     }
 
     /// <param name="forLock">Taking them back because of "Keep AirPods on this PC": stops if that's turned off meanwhile.</param>
-    public void RunConnect(bool auto = false, bool forLock = false)
+    public void RunConnect(bool auto = false, bool forLock = false, string why = "")
     {
-        if (Interlocked.Exchange(ref _busy, 1) == 1) return;
+        if (Interlocked.Exchange(ref _busy, 1) == 1) { Log.Write($"connect ({why}) skipped: already busy"); return; }
+        if (why != "") Log.Write($"connecting the AirPods: {why}");
         _lastAttempt = DateTime.UtcNow;
         StateChanged?.Invoke();
         ThreadPool.QueueUserWorkItem(_ =>
@@ -388,15 +400,17 @@ internal sealed class Engine : IDisposable
     public void HotkeySwitch()
     {
         Log.Write($"Ctrl+Alt+A: {(Connected && _link.Connected ? "sending them to the Mac" : Connected ? "disconnecting" : "connecting")}");
-        if (Connected && _link.Connected) SendToMac(); else Toggle();
+        if (Connected && _link.Connected) SendToMac(); else Toggle(null);
     }
 
     public bool CanSendToMac => Connected && _link.Connected;
 
-    public void Toggle()
+    /// <param name="how">What you used, for the log (null: already logged).</param>
+    public void Toggle(string? how = "Connect button")
     {
         // Doing it by hand beats the lock (otherwise the lock would undo it a moment later).
         if (LockTo != "off") SetLock("off");
+        if (how != null) Log.Write($"{how}: {(Connected ? "disconnecting" : "connecting")}");
         if (Connected) RunDisconnect(); else RunConnect();
     }
 
