@@ -20,8 +20,6 @@ internal sealed class Engine : IDisposable
     private DateTime _lastEndpointCheck = DateTime.MinValue;
     private int _busy;                                    // 1 while a connect/disconnect runs
     private DateTime _lostAt = DateTime.MinValue;         // when the AirPods last left this PC
-    private bool _personalSound;                          // what's playing started on your own headset
-    private bool _reportedPlaying;
     private DateTime _attemptedRun = DateTime.MinValue;   // sound run we already tried to switch for
     private DateTime _pauseCheckAt = DateTime.MinValue;
 
@@ -51,7 +49,6 @@ internal sealed class Engine : IDisposable
     public event Action<PodStatus>? ShowPopup;
     public event Action<string>? Notify;
     /// <summary>A notice with an action: clicking it runs the action (e.g. "switch anyway").</summary>
-    public event Action<string, Action>? Offer;
     /// <summary>The app that last tried to take the AirPods to this PC (for "Ignore this app").</summary>
     public string LastTriggerApp { get; private set; } = "";
     private DateTime _lastFailNotice = DateTime.MinValue;
@@ -170,7 +167,6 @@ internal sealed class Engine : IDisposable
                 if (now - _lastSound > TimeSpan.FromSeconds(1.5)) { _soundStart = now; _soundApp = app; } // new run of sound
                 _lastSound = now;
             }
-            else if (_personalSound && now - _lastSound > TimeSpan.FromSeconds(10)) _personalSound = false;
 
             // Like Apple's switching: when the AirPods leave, stop the PC blasting out of its speakers.
             if (_pauseCheckAt != DateTime.MinValue && now >= _pauseCheckAt)
@@ -194,19 +190,11 @@ internal sealed class Engine : IDisposable
             }
 
             // Tell the Mac where the AirPods are and the battery we see: when it changes, and again
-            // every 10 s. The Mac trusts a state for 30 s only, so without the repeat it would stop
-            // seeing "playing here" half a minute into a song and take the AirPods mid-song.
+            // every 10 s so its view never goes stale.
             if (_link.Connected)
             {
                 var p = _lastPods != null && now - _lastPods.SeenAt < TimeSpan.FromMinutes(3) ? _lastPods : null;
-                // Sound that started on your own headset (and that Windows then moved onto the AirPods
-                // when they connected) doesn't count: you didn't choose to play it on the AirPods.
-                bool playingHere = Connected && now - _lastSound < TimeSpan.FromSeconds(4) && !_personalSound;
-                if (playingHere != _reportedPlaying)
-                {
-                    _reportedPlaying = playingHere;
-                    Log.Write(playingHere ? $"telling the Mac: {_soundApp ?? "PC"} is playing on the AirPods here" : "telling the Mac: nothing new is playing on the AirPods here");
-                }
+                bool playingHere = Connected && now - _lastSound < TimeSpan.FromSeconds(4);
                 // Invariant: some regional settings write -1 with a Unicode minus sign.
                 var state = string.Create(CultureInfo.InvariantCulture, $"STATE {(Connected ? 1 : 0)} {p?.Left ?? -1} {p?.Right ?? -1} {p?.Case ?? -1} {(playingHere ? 1 : 0)}");
                 if ((state != _sentState || now - _sentStateAt > StateRepeat) && _link.Send(state)) { _sentState = state; _sentStateAt = now; }
@@ -246,7 +234,6 @@ internal sealed class Engine : IDisposable
                 if (otherHeadphones && sustained && freshRun && _attemptedRun != _soundStart)
                 {
                     _attemptedRun = _soundStart;          // once per run of sound
-                    _personalSound = true;                // until 10 s of silence (films have quiet scenes)
                     Log.Write($"{_soundApp ?? "PC"} playing on {output!.Value.Name} (your own headset or device, not the PC's speakers) -> not taking the AirPods");
                 }
                 // Ignored app (emulators, VMs, or ones you chose): never switches.
@@ -256,17 +243,7 @@ internal sealed class Engine : IDisposable
                     _attemptedRun = _soundStart;
                     Log.Write($"{_soundApp} playing -> ignored app, not taking the AirPods");
                 }
-                // Never interrupt: the Mac is playing through the AirPods right now. Offer instead.
-                bool macBusy = MacState is { HasAirPods: true, Playing: true } ms && now - ms.At < TimeSpan.FromSeconds(30);
-                if (macBusy && sustained && !ignored && !otherHeadphones && _s.SetupDone && _s.AutoSwitch && _attemptedRun != _soundStart)
-                {
-                    _attemptedRun = _soundStart;
-                    LastTriggerApp = _soundApp ?? "";
-                    Log.Write($"{_soundApp ?? "PC"} started playing, but the Mac is playing on the AirPods -> not interrupting, offering");
-                    // Always shown, even with switch notices off: otherwise nothing at all would happen.
-                    Offer?.Invoke($"Your Mac is using the AirPods. Click to switch them to this PC.", () => RunConnect(why: "you chose Switch to this PC"));
-                }
-                if (_s.SetupDone && _s.AutoSwitch && !otherHeadphones && !ignored && !macBusy && Endpoint != null && sustained && nearbyOk
+                if (_s.SetupDone && _s.AutoSwitch && !otherHeadphones && !ignored && Endpoint != null && sustained && nearbyOk
                     && now - _lastAttempt > TimeSpan.FromSeconds(_s.CooldownSeconds))
                 {
                     _lastAttempt = now;

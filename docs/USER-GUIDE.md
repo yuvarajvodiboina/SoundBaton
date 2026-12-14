@@ -54,7 +54,7 @@ or the network (**Connect over › Automatic** tries Bluetooth first).
 |---|---|
 | Play something on the Mac | Takes the AirPods from the PC and connects them to the Mac |
 | Play something on the PC | Takes the AirPods from the Mac and connects them to the PC |
-| Play on one computer while the other is playing through the AirPods | Doesn't take them. It shows a notice you can click to switch |
+| Play on one computer while the other is playing through the AirPods | Takes them, and the other computer pauses. To stop that, set Keep AirPods on to the other computer |
 | Your iPhone rings | The computer holding the AirPods lets them go so the iPhone can take the call, then takes them back afterwards (needs **Calls from iPhone** turned on in FaceTime on the Mac) |
 
 Taking them away also **pauses** what was playing on the computer that lost them, so it doesn't

@@ -17,7 +17,6 @@ internal sealed class TrayApp : ApplicationContext
     private readonly SynchronizationContext _ui;
     private readonly Icon _iconOn, _iconOff;
     private BatteryPopup? _popup;
-    private Action? _balloonAction;
     private Updater? _updater;                  // what clicking the current notice does
     private AppWindow? _window;
     private SetupWindow? _setup;
@@ -39,11 +38,8 @@ internal sealed class TrayApp : ApplicationContext
         _engine.StateChanged += () => _ui.Post(_ => UpdateTray(), null);
         _engine.ShowPopup += st => _ui.Post(_ => ShowBattery(force: false, st), null);
         _updater = new Updater(_s, () => _engine.ListeningNow);
-        _updater.Notify += msg => _ui.Post(_ => { _balloonAction = null; _tray.ShowBalloonTip(4000, "SoundBaton", msg, ToolTipIcon.Info); }, null);
-        _engine.Notify += msg => _ui.Post(_ => { _balloonAction = null; _tray.ShowBalloonTip(4000, "SoundBaton", msg, ToolTipIcon.Info); }, null);
-        _engine.Offer += (msg, act) => _ui.Post(_ => { _balloonAction = act; _tray.ShowBalloonTip(8000, "SoundBaton", msg, ToolTipIcon.Info); }, null);
-        _tray.BalloonTipClicked += (_, _) => { var a = _balloonAction; _balloonAction = null; a?.Invoke(); };
-        _tray.BalloonTipClosed += (_, _) => _balloonAction = null;
+        _updater.Notify += msg => _ui.Post(_ => { _tray.ShowBalloonTip(4000, "SoundBaton", msg, ToolTipIcon.Info); }, null);
+        _engine.Notify += msg => _ui.Post(_ => { _tray.ShowBalloonTip(4000, "SoundBaton", msg, ToolTipIcon.Info); }, null);
 
         _hotkey = new HotkeyWindow(() => _engine.HotkeySwitch());
         if (_s.Hotkey && !_hotkey.Register())

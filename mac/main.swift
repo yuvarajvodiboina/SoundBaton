@@ -365,52 +365,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private func setUpNotices() {
         let c = UNUserNotificationCenter.current()
         c.delegate = self
-        let take = UNNotificationAction(identifier: "take", title: "Switch to this Mac", options: [])
-        c.setNotificationCategories([UNNotificationCategory(identifier: "offer", actions: [take], intentIdentifiers: [])])
         c.requestAuthorization(options: [.alert]) { ok, _ in if !ok { Log.write("notifications: not allowed") } }
     }
 
-    private func notice(_ text: String, offer: Bool = false) {
-        if offer {
-            // An offer must never vanish: if notifications are off (in SoundBaton or in macOS),
-            // open the menu-bar panel with the offer and a button instead.
-            UNUserNotificationCenter.current().getNotificationSettings { s in
-                let allowed = s.authorizationStatus == .authorized || s.authorizationStatus == .provisional
-                DispatchQueue.main.async {
-                    if allowed && self.switchNotices { self.post(text, offer: true) } else { self.showOffer(text) }
-                }
-            }
-            return
-        }
+    private func notice(_ text: String) {
         guard switchNotices else { return }
-        post(text, offer: false)
-    }
-
-    private func post(_ text: String, offer: Bool) {
         let n = UNMutableNotificationContent()
         n.title = "SoundBaton"
         n.body = text
-        if offer { n.categoryIdentifier = "offer" }
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: offer ? "offer" : UUID().uuidString, content: n, trigger: nil))
-    }
-
-    /// The offer, shown in the menu-bar panel. Cleared once the AirPods are here or after a minute.
-    private func showOffer(_ text: String) {
-        model.offer = text
-        offerShownAt = Date()
-        if !popover.isShown, let b = item?.button {
-            refreshModel()
-            popover.show(relativeTo: b.bounds, of: b, preferredEdge: .minY)
-        }
-    }
-    private var offerShownAt = Date.distantPast
-
-    func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
-        if r.notification.request.content.categoryIdentifier == "offer",
-           r.actionIdentifier == "take" || r.actionIdentifier == UNNotificationDefaultActionIdentifier {
-            DispatchQueue.main.async { if let d = self.device(), !d.isConnected() { self.connect(d, reason: "You chose Switch to this Mac") } }
-        }
-        done()
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: n, trigger: nil))
     }
 
     func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
@@ -827,18 +790,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     /// Tells the PC whether the AirPods are here and the battery macOS reads: when it changes, and
-    /// again every 10 s. The PC trusts a state for 30 s only, so without the repeat it would stop
-    /// seeing "playing here" half a minute into a song and take the AirPods mid-song.
-    private var reportedPlaying = false
+    /// again every 10 s so its view never goes stale.
     private func sendState(connected: Bool) {
         guard !link.peers.isEmpty else { return }
         let b = connected ? (model.left ?? model.single ?? -1, model.right ?? model.single ?? -1, model.caseLevel ?? -1) : (-1, -1, -1)
         let now = Date()
         let playingHere = connected && now.timeIntervalSince(lastPlaying) < 4
-        if playingHere != reportedPlaying {
-            reportedPlaying = playingHere
-            Log.write(playingHere ? "telling the PC: \(runApp ?? "this Mac") is playing on the AirPods here" : "telling the PC: nothing new is playing on the AirPods here")
-        }
         let s = "STATE \(connected ? 1 : 0) \(b.0) \(b.1) \(b.2) \(playingHere ? 1 : 0)"
         if s != sentState || now.timeIntervalSince(sentStateAt) > 10 { sentState = s; sentStateAt = now; link.send(s) }
     }
@@ -926,7 +883,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
 
         sendState(connected: connected)
-        if model.offer != nil, connected || now.timeIntervalSince(offerShownAt) > 60 { model.offer = nil }
 
         if connected, now.timeIntervalSince(lastBatteryCheck) > 60 {
             lastBatteryCheck = now
@@ -967,16 +923,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
 
         guard autoSwitch, lockTo != "pc", !busy, !connected, !callActive, playing, let start = runStart else { return }
-        // Never interrupt: the PC is playing through the AirPods right now. Offer instead.
-        if let p = peerState, p.hasAirPods, p.playing, now.timeIntervalSince(p.at) < 30, !link.peers.isEmpty {
-            if start > lostAt, attemptedRun != start, now.timeIntervalSince(start) >= triggerSeconds {
-                attemptedRun = start
-                if let a = runApp { model.lastTrigger = a }
-                Log.write("\(runApp ?? "This Mac") started playing, but the PC is playing on the AirPods -> not interrupting, offering")
-                notice("Your PC is using the AirPods. Switch them to this Mac?", offer: true)
-            }
-            return
-        }
         // Only a stretch of audio that STARTED after the AirPods left this Mac counts, once per
         // stretch — the same rule as the Windows app, so two computers never fight over them.
         // (A pause of 2 s or more, then play again, is a new stretch.)

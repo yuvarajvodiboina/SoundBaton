@@ -3,8 +3,7 @@
 Share one pair of AirPods between your Mac and your Windows PC, the way they already move between
 your iPhone and Mac.
 
-**Rule:** whichever computer starts playing sound last gets the AirPods. It never takes them while
-the other computer is playing on them; it offers a one-click switch instead.
+**Rule:** whichever computer starts playing sound last gets the AirPods, and the other one pauses.
 
 ![SoundBaton on the Mac](design/mac-overview.png)
 
