@@ -35,6 +35,7 @@ final class Model: ObservableObject {
     @Published var setupStep = 0
     @Published var ignoredApps: [String] = []      // apps that never take the AirPods to this Mac
     @Published var lastTrigger = ""                // the app that last took the AirPods to this Mac
+    @Published var offer: String?                  // "Your PC is using the AirPods…" when notifications can't show it
     var onIgnoreApps: ([String]) -> Void = { _ in }
     @Published var switchNotices = true            // small notification when the AirPods switch
     var onSwitchNotices: (Bool) -> Void = { _ in }
@@ -1033,6 +1034,13 @@ struct MenuBarView: View {
                 BatteryRow(model: model, size: 38)
             }
             LocationStrip(location: model.location, pcName: model.pcName, pcOnline: model.pcOnline, compact: true)
+
+            if let offer = model.offer {
+                Text(offer)
+                    .font(.callout.weight(.medium))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             Button(action: model.onToggleConnect) {
                 Text(model.connectTitle).frame(maxWidth: .infinity)
