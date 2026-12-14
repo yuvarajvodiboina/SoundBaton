@@ -1,6 +1,7 @@
 // Tests for the Mac app's link crypto, local-network check, update checks and link server.
-// The expected values in tests/fixtures/link-vectors.json were made with OpenSSL and Python, not with
-// either app, and the Windows tests check the same file: if both pass, the two sides agree.
+// The expected values in tests/fixtures/link-vectors.json were made with OpenSSL and Python (the sealed
+// messages with a separate CryptoKit script, which Windows checks with its own AES), not with either
+// app, and the Windows tests check the same file: if both pass, the two sides agree.
 // Run: tests/mac/run.sh
 import Foundation
 import CryptoKit
@@ -34,10 +35,17 @@ same(LinkCrypto.hex(LinkCrypto.hmac(key, "pc", nP, nM)), s("proofPc"), "PC proof
 same(LinkCrypto.hex(LinkCrypto.hmac(key, "pair-ok", s("macId"), s("pcId"))), s("pairOk"), "PAIROK proof")
 let session = LinkCrypto.hmac(key, "session", nP, nM)
 same(LinkCrypto.hex(session), s("session"), "session key")
-for t in v["tags"] as! [[String: Any]] {
-    same(LinkCrypto.tag(session, t["dir"] as! String, t["seq"] as! Int, t["payload"] as! String), t["tag"] as! String,
-         "tag \(t["payload"] as! String)")
+same(LinkCrypto.commit(hex(s("pcPublic"))), s("commit"), "pairing commitment")
+for t in v["sealed"] as! [[String: Any]] {
+    let dir = t["dir"] as! String, seq = t["seq"] as! Int, payload = t["payload"] as! String, sealed = t["sealed"] as! String
+    same(LinkCrypto.seal(session, dir, seq, payload), sealed, "sealed \(payload)")
+    same(LinkCrypto.open(session, dir, seq, sealed) ?? "(refused)", payload, "opened \(payload)")
+    check(LinkCrypto.open(session, dir == "p2m" ? "m2p" : "p2m", seq, sealed) == nil, "\(payload) refused in the other direction")
+    check(LinkCrypto.open(session, dir, seq + 1, sealed) == nil, "\(payload) refused at another sequence number")
+    var bytes = Data(base64Encoded: sealed)!; bytes[0] ^= 1
+    check(LinkCrypto.open(session, dir, seq, bytes.base64EncodedString()) == nil, "changed \(payload) refused")
 }
+check(LinkCrypto.open(session, "p2m", 1, "not base64!") == nil && LinkCrypto.open(session, "p2m", 1, "AAAA") == nil, "garbage refused")
 check(LinkCrypto.same("abc", "abc") && !LinkCrypto.same("abc", "abd") && !LinkCrypto.same("abc", "ab"), "constant-time compare")
 check(LinkCrypto.random(16).count == 32 && LinkCrypto.random(16) != LinkCrypto.random(16), "nonces are 16 random bytes")
 

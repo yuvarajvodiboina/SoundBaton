@@ -1,6 +1,7 @@
 // Tests for the Windows app's link crypto, link text handling and release checks.
-// The expected values in fixtures/link-vectors.json were made with OpenSSL and Python, not with
-// either app, and the Mac tests check the same file: if both pass, the two sides agree.
+// The expected values in fixtures/link-vectors.json were made with OpenSSL and Python (the sealed
+// messages with a separate CryptoKit script, checked here with Windows' own AES), not with either
+// app, and the Mac tests check the same file: if both pass, the two sides agree.
 using System.Security.Cryptography;
 using System.Text.Json;
 using SoundBaton;
@@ -40,18 +41,24 @@ Same(LinkCrypto.Hex(LinkCrypto.Hmac(pairKey, "pc", nP, nM)), S("proofPc"), "PC p
 Same(LinkCrypto.Hex(LinkCrypto.Hmac(pairKey, "pair-ok", S("macId"), S("pcId"))), S("pairOk"), "PAIROK proof");
 var session = LinkCrypto.Hmac(pairKey, "session", nP, nM);
 Same(LinkCrypto.Hex(session), S("session"), "session key");
-foreach (var t in v.GetProperty("tags").EnumerateArray())
+Same(LinkCrypto.Commit(pcPub), S("commit"), "pairing commitment");
+foreach (var t in v.GetProperty("sealed").EnumerateArray())
 {
-    // Same formula as MacLink.Tag.
-    var tag = LinkCrypto.Hex(LinkCrypto.Hmac(session, t.GetProperty("dir").GetString()!, t.GetProperty("seq").GetInt32().ToString(),
-        t.GetProperty("payload").GetString()!))[..32];
-    Same(tag, t.GetProperty("tag").GetString()!, $"tag {t.GetProperty("payload").GetString()}");
+    string dirName = t.GetProperty("dir").GetString()!, payload = t.GetProperty("payload").GetString()!, sealedText = t.GetProperty("sealed").GetString()!;
+    long seq = t.GetProperty("seq").GetInt64();
+    Same(LinkCrypto.Seal(session, dirName, seq, payload), sealedText, $"sealed {payload}");
+    Same(LinkCrypto.Open(session, dirName, seq, sealedText) ?? "(refused)", payload, $"opened {payload}");
+    Check(LinkCrypto.Open(session, dirName == "p2m" ? "m2p" : "p2m", seq, sealedText) == null, $"{payload} refused in the other direction");
+    Check(LinkCrypto.Open(session, dirName, seq + 1, sealedText) == null, $"{payload} refused at another sequence number");
+    var bytes = Convert.FromBase64String(sealedText); bytes[0] ^= 1;
+    Check(LinkCrypto.Open(session, dirName, seq, Convert.ToBase64String(bytes)) == null, $"changed {payload} refused");
 }
+Check(LinkCrypto.Open(session, "p2m", 1, "not base64!") == null && LinkCrypto.Open(session, "p2m", 1, "AAAA") == null, "garbage refused");
 Check(LinkCrypto.SameText("abc", "abc") && !LinkCrypto.SameText("abc", "abd") && !LinkCrypto.SameText("abc", "ab"), "constant-time compare");
 Check(LinkCrypto.NewNonce().Length == 32 && LinkCrypto.NewNonce() != LinkCrypto.NewNonce(), "nonces are 16 random bytes");
 
 // Link text: lines are capped, names cleaned, battery values range-checked.
-Same(LinkText.ReadLineMax(new StringReader("M 1 aa PING\r\nnext"))!, "M 1 aa PING", "line with CRLF");
+Same(LinkText.ReadLineMax(new StringReader("E 1 aa\r\nnext"))!, "E 1 aa", "line with CRLF");
 Check(LinkText.ReadLineMax(new StringReader("")) == null, "end of stream");
 try { LinkText.ReadLineMax(new StringReader(new string('x', 20000))); Check(false, "long line refused"); }
 catch (IOException) { Check(true, "long line refused"); }

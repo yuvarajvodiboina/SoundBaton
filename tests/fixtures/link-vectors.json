@@ -13,30 +13,11 @@
   "proofPc": "95e32dae45e0a4822729122cf44add8ea3b5c501b33beb0f2de8cb71b24abe96",
   "session": "260288c6b6181d565ca0514d1bbb48cbb464c7ae9f7620cc0c223d9f5abd6087",
   "pairOk": "ee9ba8d1c449d382dc5369a302e82ae505989afeffe7a07035982ef4a7ceab04",
-  "tags": [
-    {
-      "dir": "p2m",
-      "seq": 1,
-      "payload": "PING",
-      "tag": "0daed01f9e9c1e3bf0adb47e2cb596d8"
-    },
-    {
-      "dir": "m2p",
-      "seq": 1,
-      "payload": "PONG",
-      "tag": "59dde3b82368aacbfa95e59fcd6182cf"
-    },
-    {
-      "dir": "m2p",
-      "seq": 7,
-      "payload": "STATE 1 92 88 64 1",
-      "tag": "4ed374caa52c5405c18a6945185ad219"
-    },
-    {
-      "dir": "p2m",
-      "seq": 2,
-      "payload": "LOCK pc 1765432100000",
-      "tag": "b5bf78e182d5e4c453caa545865f48be"
-    }
+  "commit": "63a8d9612fdc5ab67598c58afc6790cc3dc5cabd8281c39c5bd5a4ad4dd88e19",
+  "sealed": [
+    { "dir": "p2m", "seq": 1, "payload": "PING", "sealed": "9HlDsQQkX16LY0YEC0JpwMFODwg=" },
+    { "dir": "m2p", "seq": 1, "payload": "PONG", "sealed": "TCI3fU09wnKSf0evMAtjEeYzNoQ=" },
+    { "dir": "m2p", "seq": 7, "payload": "STATE 1 92 88 64 1", "sealed": "HRieCrQjpPTgx3FF6GtOdna6iV9xllIe+Ir4HcZMaStk8w==" },
+    { "dir": "p2m", "seq": 2, "payload": "LOCK pc 1765432100000", "sealed": "IVAhwHcpfXy6QfXo4OynZqZJSdnATLQo/yF315LSCnc+LsBVqA==" }
   ]
 }

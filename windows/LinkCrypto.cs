@@ -6,11 +6,12 @@ using System.Text;
 namespace SoundBaton;
 
 /// <summary>
-/// Crypto for the Mac link. Pairing: P-256 ECDH, both screens show the same 6-digit code (like
-/// Bluetooth pairing) so a stranger in the middle would be noticed. The resulting 32-byte key is kept
-/// with Windows DPAPI (only this Windows user can read it). Every connection then proves both sides
-/// know the key, and every message carries an HMAC with a sequence number, so nobody else on the
-/// network can send commands or replay old ones.
+/// Crypto for the Mac link. Pairing: P-256 ECDH, with the PC committing to its key first, and both
+/// screens show the same 6-digit code (like Bluetooth pairing) so a stranger in the middle would be
+/// noticed. The resulting 32-byte key is kept with Windows DPAPI (only this Windows user can read it).
+/// Every connection then proves both sides know the key, and every message is encrypted with AES-GCM
+/// under a per-session key and a sequence number, so nobody else on the network can read messages,
+/// send commands or replay old ones.
 /// </summary>
 internal static class LinkCrypto
 {
@@ -31,6 +32,48 @@ internal static class LinkCrypto
     {
         uint v = BinaryPrimitives.ReadUInt32BigEndian(Hmac(key, "code"));
         return (v % 1_000_000).ToString("D6", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    public const string CommitLabel = "SoundBaton pair commit v2";
+
+    /// <summary>
+    /// What the PC sends before its public key: SHA256(label || pcPub), hex. It binds the PC to its key
+    /// before it sees the Mac's, so someone in the middle can't search for keys that make the codes match.
+    /// </summary>
+    public static string Commit(byte[] pcPub) => Hex(SHA256.HashData([.. Encoding.ASCII.GetBytes(CommitLabel), .. pcPub]));
+
+    /// <summary>AES-GCM nonce: direction (1 = PC to Mac, 2 = Mac to PC), 3 zero bytes, then the sequence number (8 bytes, big-endian).</summary>
+    private static byte[] Nonce(string dir, long seq)
+    {
+        var n = new byte[12];
+        n[0] = dir == "p2m" ? (byte)1 : (byte)2;
+        BinaryPrimitives.WriteInt64BigEndian(n.AsSpan(4), seq);
+        return n;
+    }
+
+    /// <summary>Encrypts one message with the session key (AES-256-GCM): base64 of ciphertext + 16-byte tag.</summary>
+    public static string Seal(byte[] session, string dir, long seq, string payload)
+    {
+        var plain = Encoding.UTF8.GetBytes(payload);
+        var output = new byte[plain.Length + 16];
+        using var gcm = new AesGcm(session, 16);
+        gcm.Encrypt(Nonce(dir, seq), plain, output.AsSpan(0, plain.Length), output.AsSpan(plain.Length));
+        return Convert.ToBase64String(output);
+    }
+
+    /// <summary>Decrypts and checks one message; null if it was changed, replayed or sealed with another key.</summary>
+    public static string? Open(byte[] session, string dir, long seq, string sealedText)
+    {
+        try
+        {
+            var d = Convert.FromBase64String(sealedText);
+            if (d.Length < 16) return null;
+            var plain = new byte[d.Length - 16];
+            using var gcm = new AesGcm(session, 16);
+            gcm.Decrypt(Nonce(dir, seq), d.AsSpan(0, plain.Length), d.AsSpan(plain.Length), plain);
+            return new UTF8Encoding(false, true).GetString(plain);
+        }
+        catch (Exception e) when (e is FormatException or CryptographicException or ArgumentException) { return null; }
     }
 
     /// <summary>New P-256 key pair; returns it and its 65-byte uncompressed public key.</summary>

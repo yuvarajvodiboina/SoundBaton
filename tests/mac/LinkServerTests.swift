@@ -1,6 +1,6 @@
 // End-to-end tests of the Mac's link server (PCLink): the real server runs on a spare local port, with
 // its own settings and key folder, and these tests act as a PC over TCP. Covers pairing, the
-// handshake, signed messages, replays and tampering, limits, and unlinking from either side.
+// handshake, encrypted messages, replays and tampering, limits, and unlinking from either side.
 // (Discovery and Bluetooth are off here: the installed app may be using them.)
 import Foundation
 import CryptoKit
@@ -150,15 +150,34 @@ func runLinkServerTests() {
             check(pc.closedByServer(), "a line over 16 KB closes the connection")
         }
 
+        let name = Data("Test\u{7}PC\nnext".utf8).base64EncodedString()
+        func pub(_ k: P256.KeyAgreement.PrivateKey) -> Data { k.publicKey.x963Representation }
+
+        // A PC that reveals a different key from the one it committed to is dropped, and nothing shows.
+        do {
+            let cheat = TestPC(port: port)!
+            cheat.send("PAIR2 0f0f0f0f0f0f0f0f \(name) \(LinkCrypto.commit(pub(P256.KeyAgreement.PrivateKey())))")
+            check((cheat.line() ?? "").hasPrefix("PAIRKEY "), "PAIR2 is answered with PAIRKEY")
+            cheat.send("PAIRPUB \(pub(P256.KeyAgreement.PrivateKey()).base64EncodedString())")
+            check(cheat.closedByServer(), "a key that doesn't match the commitment closes the connection")
+            check(seen.pair == nil, "and no link request is shown")
+        }
+        do {
+            let old = TestPC(port: port)!
+            old.send("PAIR 0f0f0f0f0f0f0f0f \(name) \(pub(P256.KeyAgreement.PrivateKey()).base64EncodedString())")
+            check(old.closedByServer(), "the old PAIR without a commitment is refused")
+        }
+
         // Pairing, approved.
         let pcId = "a1b2c3d4e5f60718"
         let pcKey = P256.KeyAgreement.PrivateKey()
-        let name = Data("Test\u{7}PC\nnext".utf8).base64EncodedString()
         let pairing = TestPC(port: port)!
-        pairing.send("PAIR \(pcId) \(name) \(pcKey.publicKey.x963Representation.base64EncodedString())")
+        pairing.send("PAIR2 \(pcId) \(name) \(LinkCrypto.commit(pub(pcKey)))")
         let pk = (pairing.line() ?? "").split(separator: " ").map(String.init)
-        check(pk.count == 3 && pk[0] == "PAIRKEY" && pk[1] == macId, "PAIR is answered with PAIRKEY")
+        check(pk.count == 3 && pk[0] == "PAIRKEY" && pk[1] == macId, "PAIR2 is answered with PAIRKEY")
         guard pk.count == 3, let macPub = Data(base64Encoded: pk[2]) else { return }
+        check(seen.pair == nil, "no link request before the PC reveals its key")
+        pairing.send("PAIRPUB \(pub(pcKey).base64EncodedString())")
         let key = pcPairKey(pcKey, macPub: macPub)
         check(waitFor { seen.pair != nil }, "the Mac shows a link request")
         if let (req, _) = seen.pair {
@@ -167,7 +186,7 @@ func runLinkServerTests() {
         }
         do {
             let other = TestPC(port: port)!
-            other.send("PAIR 99887766 \(name) \(P256.KeyAgreement.PrivateKey().publicKey.x963Representation.base64EncodedString())")
+            other.send("PAIR2 99887766 \(name) \(LinkCrypto.commit(pub(P256.KeyAgreement.PrivateKey())))")
             same(other.line() ?? "(nothing)", "PAIRBUSY", "a second request while one is open is refused")
         }
         if let (_, answer) = seen.pair { DispatchQueue.main.async { answer(true) } }
@@ -189,7 +208,7 @@ func runLinkServerTests() {
             pc.send("PROVE \(LinkCrypto.hex(LinkCrypto.hmac(key, "pc", nP, c[2])))")
             return (pc, LinkCrypto.hmac(key, "session", nP, c[2]))
         }
-        func signed(_ s: Data, _ seq: Int, _ payload: String) -> String { "M \(seq) \(LinkCrypto.tag(s, "p2m", seq, payload)) \(payload)" }
+        func signed(_ s: Data, _ seq: Int, _ payload: String) -> String { "E \(seq) \(LinkCrypto.seal(s, "p2m", seq, payload))" }
 
         guard let (pc, s) = session() else { check(false, "handshake: the Mac proves it holds the key"); return }
         check(true, "handshake: the Mac proves it holds the key")
@@ -202,8 +221,10 @@ func runLinkServerTests() {
         pc.send(signed(s, 2, "LOCK pc 1765432100000"))
         check(waitFor { seen.lockMsg?.0 == "pc" && seen.lockMsg?.1 == 1765432100000 }, "signed LOCK arrives")
         DispatchQueue.main.async { link.send("TAKE") }
-        let take = (pc.line() ?? "").split(separator: " ", maxSplits: 3).map(String.init)
-        check(take.count == 4 && take[3] == "TAKE" && take[2] == LinkCrypto.tag(s, "m2p", Int(take[1]) ?? -1, "TAKE"), "the Mac's messages are signed")
+        let takeLine = pc.line() ?? ""
+        let take = takeLine.split(separator: " ").map(String.init)
+        check(take.count == 3 && take[0] == "E" && LinkCrypto.open(s, "m2p", Int(take[1]) ?? -1, take[2]) == "TAKE", "the Mac's messages are sealed with the session key")
+        check(!takeLine.contains("TAKE"), "and can't be read on the network")
         pc.send(signed(s, 3, "TAKE"))
         check(waitFor { seen.take == 1 }, "signed TAKE arrives")
         pc.send(signed(s, 3, "TAKE"))
@@ -219,8 +240,8 @@ func runLinkServerTests() {
             }
         }
         if let (pc2, s2) = session() {
-            pc2.send("M 1 \(String(repeating: "0", count: 32)) TAKE")
-            check(pc2.closedByServer(), "a message with a wrong signature closes the session")
+            pc2.send("E 1 \(LinkCrypto.seal(Data(repeating: 7, count: 32), "p2m", 1, "TAKE"))")
+            check(pc2.closedByServer(), "a message sealed with another key closes the session")
             _ = s2
         }
         if let (pc3, s3) = session() {
@@ -235,12 +256,15 @@ func runLinkServerTests() {
             check(bad.closedByServer(), "a wrong PROVE closes the connection")
         }
 
-        // At most 8 connections at once.
+        // At most 8 connections at once, but idle ones can't lock the PC out: the oldest makes way.
         var idle: [TestPC] = []
         for _ in 0..<8 { if let c = TestPC(port: port) { idle.append(c) } }
         usleep(300_000)
-        let ninth = TestPC(port: port)
-        check(ninth == nil || ninth!.closedByServer(), "a 9th connection is refused")
+        if let (full, _) = session() {
+            check(true, "with 8 idle connections open, the PC still gets in")
+            check(idle.first?.closedByServer() == true, "the oldest idle connection made way")
+            _ = full
+        } else { check(false, "with 8 idle connections open, the PC still gets in") }
         idle.removeAll()
         usleep(500_000)
 
@@ -256,13 +280,15 @@ func runLinkServerTests() {
 
         // Declined, then a pause before the next request.
         let decl = TestPC(port: port)!
-        decl.send("PAIR 1122334455667788 \(name) \(P256.KeyAgreement.PrivateKey().publicKey.x963Representation.base64EncodedString())")
+        let declKey = P256.KeyAgreement.PrivateKey()
+        decl.send("PAIR2 1122334455667788 \(name) \(LinkCrypto.commit(pub(declKey)))")
         _ = decl.line()
+        decl.send("PAIRPUB \(pub(declKey).base64EncodedString())")
         check(waitFor { seen.pair != nil }, "second link request shown")
         if let (_, answer) = seen.pair { DispatchQueue.main.async { answer(false) } }
         same(decl.line() ?? "(nothing)", "PAIRNO", "declined: PAIRNO")
         let soon = TestPC(port: port)!
-        soon.send("PAIR 1122334455667788 \(name) \(P256.KeyAgreement.PrivateKey().publicKey.x963Representation.base64EncodedString())")
+        soon.send("PAIR2 1122334455667788 \(name) \(LinkCrypto.commit(pub(P256.KeyAgreement.PrivateKey())))")
         same(soon.line() ?? "(nothing)", "PAIRBUSY", "a new request right after declining waits")
         check(onMain { link.pairedPCs["1122334455667788"] == nil }, "a declined PC isn't linked")
     }

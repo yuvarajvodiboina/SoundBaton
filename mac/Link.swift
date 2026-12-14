@@ -2,11 +2,13 @@
 //
 // Discovery: the PC broadcasts "SOUNDBATON-DISCOVER2 <pcId>" on UDP 47820; this Mac answers
 //            "SOUNDBATON-MAC2 47821 <macId> <base64 name>".
-// Pairing (once per PC): "PAIR pcId name pcPub" -> "PAIRKEY macId macPub" (P-256 ECDH). Both screens
-//            show the same 6-digit code; you click Link here -> "PAIROK proof". The key is kept in a private file (LinkKeys).
+// Pairing (once per PC): "PAIR2 pcId name commit" -> "PAIRKEY macId macPub" -> "PAIRPUB pcPub"
+//            (P-256 ECDH; commit = SHA256 of pcPub, so the PC can't pick its key after seeing the Mac's).
+//            Both screens show the same 6-digit code; you click Link here -> "PAIROK proof".
+//            The key is kept in a private file (LinkKeys).
 // Every connection: "HELLO2 pcId nonceP" -> "CHALLENGE macId nonceM proofMac" -> "PROVE proofPc".
-// After that every line is "M <seq> <hmac> <payload>", so nobody else on the network can send
-// commands or replay old ones. Payloads: CALL-START, CALL-END, PING/PONG, HANDOFF yes|no, WANT,
+// After that every line is "E <seq> <AES-GCM sealed payload>", so nobody else on the network can read
+// messages, send commands or replay old ones. Payloads: CALL-START, CALL-END, PING/PONG, HANDOFF yes|no, WANT,
 // TAKE, LOCK v ms, STATE has L R C playing, VIA auto|wifi|bluetooth ms, UNPAIR.
 // Unknown payloads are ignored, so an older app on the other side keeps working.
 
@@ -40,8 +42,39 @@ enum LinkCrypto {
         let v = hmac(key, "code").prefix(4).reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
         return String(format: "%06u", v % 1_000_000)
     }
-    static func tag(_ session: Data, _ dir: String, _ seq: Int, _ payload: String) -> String {
-        String(hex(hmac(session, dir, String(seq), payload)).prefix(32))
+    static let commitLabel = "SoundBaton pair commit v2"
+
+    /// What the PC sends before its public key: SHA256(label || pcPub), hex. The PC is bound to its key
+    /// before it sees the Mac's, so someone in the middle can't search for keys that make the codes match.
+    static func commit(_ pcPub: Data) -> String {
+        var h = SHA256()
+        h.update(data: Data(commitLabel.utf8))
+        h.update(data: pcPub)
+        return hex(Data(h.finalize()))
+    }
+
+    /// AES-GCM nonce: direction (1 = PC to Mac, 2 = Mac to PC), three zero bytes, then the sequence
+    /// number (8 bytes, big-endian). Each direction counts up from 1 and a session key is never reused.
+    private static func nonce(_ dir: String, _ seq: Int) -> Data {
+        var n = Data([dir == "p2m" ? 1 : 2, 0, 0, 0])
+        withUnsafeBytes(of: UInt64(seq).bigEndian) { n.append(contentsOf: $0) }
+        return n
+    }
+
+    /// Encrypts one message with the session key (AES-256-GCM): base64 of ciphertext + 16-byte tag.
+    static func seal(_ session: Data, _ dir: String, _ seq: Int, _ payload: String) -> String {
+        let box = try! AES.GCM.seal(Data(payload.utf8), using: SymmetricKey(data: session),
+                                    nonce: try! AES.GCM.Nonce(data: nonce(dir, seq)))
+        return (box.ciphertext + box.tag).base64EncodedString()
+    }
+
+    /// Decrypts and checks one message; nil if it was changed, replayed or sealed with another key.
+    static func open(_ session: Data, _ dir: String, _ seq: Int, _ sealed: String) -> String? {
+        guard let d = Data(base64Encoded: sealed), d.count >= 16,
+              let box = try? AES.GCM.SealedBox(nonce: AES.GCM.Nonce(data: nonce(dir, seq)),
+                                              ciphertext: d.prefix(d.count - 16), tag: d.suffix(16)),
+              let plain = try? AES.GCM.open(box, using: SymmetricKey(data: session)) else { return nil }
+        return String(data: plain, encoding: .utf8)
     }
     /// Same derivation as the PC: SHA256(ECDH x || label || macPub || pcPub).
     static func pairKey(_ mine: P256.KeyAgreement.PrivateKey, pcPub: Data) throws -> Data {
@@ -155,8 +188,14 @@ final class PCLink {
         var key: Data?
         var session: Data?
         var sendSeq = 0, recvSeq = 0
-        var pairing = false
+        var pairing = false                                  // the link prompt is showing for it
+        let since = Date()
+        // Between "PAIR2" and "PAIRPUB": what the PC committed to, and this Mac's key for it.
+        var pairCommit = "", pairName = ""
+        var pairMine: P256.KeyAgreement.PrivateKey?
     }
+
+    static let maxConns = 8
 
     private let q = DispatchQueue(label: "pclink")
     private var listener: NWListener?
@@ -164,6 +203,7 @@ final class PCLink {
     private var pinger: DispatchSourceTimer?
     private var pairingOpen = false                            // q only
     private var lastPairDenied = Date.distantPast              // q only
+    private var pairFails = 0                                  // q only: link requests in a row not approved
     private var pending: ((Bool) -> Void)?                     // main only
     private var pendingNo = 0
 
@@ -234,7 +274,7 @@ final class PCLink {
             guard let s = c.session else { continue }
             c.sendSeq += 1
             conns[id] = c
-            raw(c.conn, "M \(c.sendSeq) \(LinkCrypto.tag(s, "m2p", c.sendSeq, payload)) \(payload)")
+            raw(c.conn, "E \(c.sendSeq) \(LinkCrypto.seal(s, "m2p", c.sendSeq, payload))")
         }
     }
 
@@ -249,7 +289,7 @@ final class PCLink {
                 if let s = c.session {
                     c.sendSeq += 1
                     self.conns[id] = c
-                    self.raw(c.conn, "M \(c.sendSeq) \(LinkCrypto.tag(s, "m2p", c.sendSeq, "UNPAIR")) UNPAIR") { self.q.async { self.drop(c.conn) } }
+                    self.raw(c.conn, "E \(c.sendSeq) \(LinkCrypto.seal(s, "m2p", c.sendSeq, "UNPAIR"))") { self.q.async { self.drop(c.conn) } }
                 }
             }
             self.unpair(pcId)
@@ -269,8 +309,17 @@ final class PCLink {
 
     // MARK: Connections
 
+    /// Room for one more connection? When all slots are taken, the oldest one that hasn't proved itself
+    /// (and isn't showing a link prompt) makes way, so a flood of idle connections can't lock the PC out.
+    private func makeRoom() -> Bool {
+        guard conns.count >= Self.maxConns else { return true }
+        guard let oldest = conns.values.filter({ $0.session == nil && !$0.pairing }).min(by: { $0.since < $1.since }) else { return false }
+        drop(oldest.conn)
+        return true
+    }
+
     private func accept(_ c: NWConnection) {
-        guard conns.count < 8, LocalNetwork.allows(c.endpoint) else { c.cancel(); return }
+        guard LocalNetwork.allows(c.endpoint), makeRoom() else { c.cancel(); return }
         let w = TCPWire(c)
         register(w)
         c.stateUpdateHandler = { [weak self] st in
@@ -323,10 +372,10 @@ final class PCLink {
         server.onData = { [weak self, weak server] central, data in
             guard let self, let server else { return }
             var w = self.bleWires[central.identifier]
-            // A PC that left without unsubscribing and came back starts with HELLO2 / PAIR:
+            // A PC that left without unsubscribing and came back starts with HELLO2 / PAIR2:
             // that's a new connection, so retire the old one quietly and drop what was queued for it.
             if let old = w, old.buffer.isEmpty,
-               data.starts(with: Data("HELLO2 ".utf8)) || data.starts(with: Data("PAIR ".utf8)),
+               data.starts(with: Data("HELLO2 ".utf8)) || data.starts(with: Data("PAIR2 ".utf8)),
                let x = self.conns[ObjectIdentifier(old)], x.session != nil || x.pairing || !x.nonceM.isEmpty {
                 self.bleWires[central.identifier] = nil
                 old.gone = true
@@ -335,7 +384,7 @@ final class PCLink {
                 w = nil
             }
             if w == nil || self.conns[ObjectIdentifier(w!)] == nil {
-                guard self.conns.count < 8 else { return }
+                guard self.makeRoom() else { return }
                 let nw = BLEWire(central, server)
                 nw.onClose = { [weak self] in self?.bleWires[central.identifier] = nil }
                 self.bleWires[central.identifier] = nw
@@ -361,15 +410,15 @@ final class PCLink {
         guard var x = conns[id] else { return }
 
         if let s = x.session {
-            let p = line.split(separator: " ", maxSplits: 3).map(String.init)
-            guard p.count == 4, p[0] == "M", let seq = Int(p[1]), seq == x.recvSeq + 1,
-                  LinkCrypto.same(p[2], LinkCrypto.tag(s, "p2m", seq, p[3])) else {
+            let p = line.split(separator: " ").map(String.init)
+            guard p.count == 3, p[0] == "E", let seq = Int(p[1]), seq == x.recvSeq + 1,
+                  let text = LinkCrypto.open(s, "p2m", seq, p[2]) else {
                 Log.write("PC link: dropped a message from \(x.name) that failed the security check")
                 drop(c); return
             }
             x.recvSeq = seq
             conns[id] = x
-            payload(p[3], from: x)
+            payload(text, from: x)
             return
         }
 
@@ -405,33 +454,62 @@ final class PCLink {
             publish()
             DispatchQueue.main.async { self.onLinked() }
 
-        case "PAIR" where p.count == 4:
-            startPairing(c, pcId: p[1], nameB64: p[2], pubB64: p[3])
+        case "PAIR2" where p.count == 4 && x.pairMine == nil:
+            startPairing(c, pcId: p[1], nameB64: p[2], commit: p[3])
+
+        case "PAIRPUB" where p.count == 2 && x.pairMine != nil:
+            finishPairing(c, pubB64: p[1])
 
         default:
             drop(c)
         }
     }
 
-    private func startPairing(_ c: LinkWire, pcId: String, nameB64: String, pubB64: String) {
+    /// Link requests that weren't approved (declined, timed out, or the PC gave up) make the next one
+    /// wait: 20 s, then 40, 80, at most 2 minutes, so nobody on the network can keep popping them up.
+    private var pairWait: TimeInterval { pairFails == 0 ? 0 : min(120, 20 * pow(2, Double(pairFails - 1))) }
+    private var pairAllowed: Bool { !pairingOpen && Date().timeIntervalSince(lastPairDenied) > pairWait }
+
+    /// "PAIR2": the PC commits to its public key. Answer with this Mac's; the PC then reveals its own.
+    private func startPairing(_ c: LinkWire, pcId: String, nameB64: String, commit: String) {
         let id = ObjectIdentifier(c)
-        guard !pairingOpen, Date().timeIntervalSince(lastPairDenied) > 20 else {
+        guard pairAllowed else {
             raw(c, "PAIRBUSY") { self.q.async { self.drop(c) } }
             return
         }
         guard pcId.count <= 32, pcId.allSatisfy({ $0.isHexDigit }),
-              let pub = Data(base64Encoded: pubB64),
+              commit.count == 64, commit.allSatisfy({ $0.isHexDigit }),
               let nameData = Data(base64Encoded: nameB64) else { drop(c); return }
         // Shown in the link prompt: no control characters at all (same as the PC does with names), 40 max.
         let name = String(String(decoding: nameData, as: UTF8.self)
             .filter { !$0.isNewline && !$0.unicodeScalars.contains { $0.properties.generalCategory == .control } }
             .trimmingCharacters(in: .whitespaces).prefix(40))
         let mine = P256.KeyAgreement.PrivateKey()
-        guard let key = try? LinkCrypto.pairKey(mine, pcPub: pub) else { drop(c); return }
+        conns[id]?.pcId = pcId
+        conns[id]?.pairName = name
+        conns[id]?.pairCommit = commit.lowercased()
+        conns[id]?.pairMine = mine
+        raw(c, "PAIRKEY \(macId) \(mine.publicKey.x963Representation.base64EncodedString())")
+    }
+
+    /// "PAIRPUB": the PC's public key, which must match what it committed to. Then show the code.
+    private func finishPairing(_ c: LinkWire, pubB64: String) {
+        let id = ObjectIdentifier(c)
+        guard let x = conns[id], let mine = x.pairMine else { drop(c); return }
+        guard let pub = Data(base64Encoded: pubB64), LinkCrypto.same(LinkCrypto.commit(pub), x.pairCommit),
+              let key = try? LinkCrypto.pairKey(mine, pcPub: pub) else {
+            Log.write("PC link: a link request failed the security check")
+            drop(c); return
+        }
+        guard pairAllowed else {
+            raw(c, "PAIRBUSY") { self.q.async { self.drop(c) } }
+            return
+        }
+        let pcId = x.pcId, name = x.pairName
+        conns[id]?.pairMine = nil
 
         pairingOpen = true
         conns[id]?.pairing = true
-        raw(c, "PAIRKEY \(macId) \(mine.publicKey.x963Representation.base64EncodedString())")
         Log.write("PC link: \(name) asks to link")
 
         let req = PairRequest(id: LinkCrypto.random(4), pcName: name.isEmpty ? "A PC" : name, code: LinkCrypto.code(key))
@@ -442,6 +520,8 @@ final class PCLink {
                 answered = true
                 self.pairingOpen = false
                 DispatchQueue.main.async { self.onPairRequestGone(req.id) }
+                let linked = ok && self.conns[id] != nil
+                if linked { self.pairFails = 0 } else { self.pairFails += 1; self.lastPairDenied = Date() }
                 guard self.conns[id] != nil else { return }
                 if ok {
                     LinkKeys.save(key, for: pcId)
@@ -455,7 +535,6 @@ final class PCLink {
                     Log.write("PC link: linked with \(req.pcName)")
                     self.raw(c, "PAIROK \(LinkCrypto.hex(LinkCrypto.hmac(key, "pair-ok", self.macId, pcId)))") { self.q.async { self.drop(c) } }
                 } else {
-                    self.lastPairDenied = Date()
                     Log.write("PC link: link with \(req.pcName) declined")
                     self.raw(c, "PAIRNO") { self.q.async { self.drop(c) } }
                 }
@@ -524,6 +603,7 @@ final class PCLink {
         let reply = Array("SOUNDBATON-MAC2 \(tcpPort) \(macId) \(Data(macName.utf8).base64EncodedString())".utf8)
         Thread.detachNewThread {
             let fd = socket(AF_INET, SOCK_DGRAM, 0)
+            guard fd >= 0 else { Log.write("PC link: no discovery socket (\(errno))"); return }
             var one: Int32 = 1
             setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, socklen_t(MemoryLayout<Int32>.size))
             var addr = sockaddr_in()
@@ -533,7 +613,7 @@ final class PCLink {
             let ok = withUnsafePointer(to: &addr) {
                 $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
             }
-            guard ok == 0 else { Log.write("PC link: discovery port busy (\(errno))"); return }
+            guard ok == 0 else { Log.write("PC link: discovery port busy (\(errno))"); close(fd); return }
             var buf = [UInt8](repeating: 0, count: 512)
             while true {
                 var from = sockaddr_in()

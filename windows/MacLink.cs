@@ -19,10 +19,10 @@ internal sealed record PeerState(bool HasAirPods, int Left, int Right, int Case,
 /// Windows Firewall rule is needed.
 ///   Discovery: UDP broadcast "SOUNDBATON-DISCOVER2 pcId" on 47820; Macs answer
 ///              "SOUNDBATON-MAC2 tcpPort macId base64name".
-///   Pairing (once): "PAIR pcId name pcPub" → "PAIRKEY macId macPub"; both screens show a 6-digit code;
-///              you approve on the Mac → "PAIROK proof".
+///   Pairing (once): "PAIR2 pcId name commit" → "PAIRKEY macId macPub" → "PAIRPUB pcPub" (commit =
+///              SHA-256 of pcPub, sent first); both screens show a 6-digit code; you approve on the Mac → "PAIROK proof".
 ///   Every connection: "HELLO2 pcId nonceP" → "CHALLENGE macId nonceM proofMac" → "PROVE proofPc".
-///   Then every line is "M seq hmac payload"; payloads: CALL-START, CALL-END, PING/PONG,
+///   Then every line is "E seq sealed" (AES-GCM with the session key); payloads: CALL-START, CALL-END, PING/PONG,
 ///   HANDOFF yes|no, WANT, TAKE, LOCK v ms, STATE has L R C playing, VIA auto|wifi|bluetooth ms, UNPAIR.
 ///   Unknown payloads are ignored, so an older app on the other side keeps working.
 ///   Lines are capped at 16 KB (LinkText.ReadLineMax).
@@ -210,7 +210,7 @@ internal sealed class MacLink : IDisposable
                 || !LinkCrypto.SameText(c[3], LinkCrypto.Hex(LinkCrypto.Hmac(key, "mac", nP, c[2])))) return;
             writer.WriteLine($"PROVE {LinkCrypto.Hex(LinkCrypto.Hmac(key, "pc", nP, c[2]))}");
             var session = LinkCrypto.Hmac(key, "session", nP, c[2]);
-            writer.WriteLine($"M 1 {Tag(session, "p2m", 1, "UNPAIR")} UNPAIR");
+            writer.WriteLine($"E 1 {LinkCrypto.Seal(session, "p2m", 1, "UNPAIR")}");
             Thread.Sleep(500);
             Log.Write($"Mac link: told {mac.Name} this PC was unlinked");
             ClearUnpair();
@@ -273,9 +273,6 @@ internal sealed class MacLink : IDisposable
         return found;
     }
 
-    private static string Tag(byte[] session, string dir, long seq, string payload) =>
-        LinkCrypto.Hex(LinkCrypto.Hmac(session, dir, seq.ToString(CultureInfo.InvariantCulture), payload))[..32];
-
     private void Session(Stream stream, byte[] key, string via)
     {
         using var reader = new StreamReader(stream, Encoding.ASCII);
@@ -285,10 +282,10 @@ internal sealed class MacLink : IDisposable
         string nP = LinkCrypto.NewNonce();
         writer.WriteLine($"HELLO2 {_s.PcId} {nP}");
         stream.ReadTimeout = 8000;
-        // Skip anything left over from an earlier connection (old signed lines, a goodbye) before the answer.
+        // Skip anything left over from an earlier connection (old sealed lines, a goodbye) before the answer.
         string first;
         do first = LinkText.ReadLineMax(reader) ?? throw new Exception("the Mac closed the connection");
-        while (first.Length == 0 || first == "BYE" || first.StartsWith("M ", StringComparison.Ordinal));
+        while (first.Length == 0 || first == "BYE" || first.StartsWith("E ", StringComparison.Ordinal));
         if (first == "UNPAIRED")
         {
             // This answer isn't signed (the Mac no longer has a key to sign it with), so anything on the
@@ -325,15 +322,16 @@ internal sealed class MacLink : IDisposable
                 string? line;
                 try { line = LinkText.ReadLineMax(reader); } catch (IOException) { break; } catch (ObjectDisposedException) { break; }
                 if (line == null || line == "BYE") break;
-                var p = line.Split(' ', 4);
-                if (p.Length < 4 || p[0] != "M" || !LinkText.TryNumber(p[1], out var seq) || seq != recvSeq + 1
-                    || !LinkCrypto.SameText(p[2], Tag(session, "m2p", seq, p[3])))
+                var p = line.Split(' ');
+                string? text = null;
+                if (p.Length != 3 || p[0] != "E" || !LinkText.TryNumber(p[1], out var seq) || seq != recvSeq + 1
+                    || (text = LinkCrypto.Open(session, "m2p", seq, p[2])) == null)
                 {
                     Log.Write("Mac link: dropped a message that failed the security check");
                     break;
                 }
                 recvSeq = seq;
-                if (!Handle(p[3])) break;
+                if (!Handle(text)) break;
             }
         }
         finally
@@ -409,7 +407,7 @@ internal sealed class MacLink : IDisposable
             try
             {
                 _sendSeq++;
-                _writer.WriteLine($"M {_sendSeq} {Tag(_session, "p2m", _sendSeq, payload)} {payload}");
+                _writer.WriteLine($"E {_sendSeq} {LinkCrypto.Seal(_session, "p2m", _sendSeq, payload)}");
                 return true;
             }
             catch { return false; }
@@ -436,17 +434,22 @@ internal sealed class MacLink : IDisposable
             using (mine)
             {
                 var name = Convert.ToBase64String(Encoding.UTF8.GetBytes(Environment.MachineName));
-                writer.WriteLine($"PAIR {_s.PcId} {name} {Convert.ToBase64String(pcPub)}");
+                // Commit to our key first, reveal it only after the Mac sent its own (see LinkCrypto.Commit).
+                writer.WriteLine($"PAIR2 {_s.PcId} {name} {LinkCrypto.Commit(pcPub)}");
                 stream.ReadTimeout = 10000;
                 var r = (LinkText.ReadLineMax(reader) ?? "").Split(' ');
-                if (r[0] == "PAIRBUSY") return "Your Mac is already showing a link request. Answer it, then try again.";
-                if (r.Length != 3 || r[0] != "PAIRKEY" || r[1] != mac.Id) return "Your Mac gave an unexpected answer.";
-                var key = LinkCrypto.DeriveKey(mine, pcPub, Convert.FromBase64String(r[2]));
+                if (r[0] == "PAIRBUSY") return "Your Mac is showing a link request, or just closed one. Answer it, or wait a minute, then try again.";
+                if (r.Length != 3 || r[0] != "PAIRKEY" || r[1] != mac.Id) return "Your Mac gave an unexpected answer. Make sure both computers have the newest SoundBaton.";
+                byte[] macPub;
+                try { macPub = Convert.FromBase64String(r[2]); } catch (FormatException) { return "Your Mac gave an unexpected answer."; }
+                var key = LinkCrypto.DeriveKey(mine, pcPub, macPub);
+                writer.WriteLine($"PAIRPUB {Convert.ToBase64String(pcPub)}");
                 showCode(LinkCrypto.Code(key));
 
                 stream.ReadTimeout = 120000; // time to click Link on the Mac
                 var answer = (LinkText.ReadLineMax(reader) ?? "").Split(' ');
                 if (answer[0] == "PAIRNO") return "The link was declined on your Mac.";
+                if (answer[0] == "PAIRBUSY") return "Your Mac is showing a link request, or just closed one. Answer it, or wait a minute, then try again.";
                 if (answer.Length != 2 || answer[0] != "PAIROK"
                     || !LinkCrypto.SameText(answer[1], LinkCrypto.Hex(LinkCrypto.Hmac(key, "pair-ok", mac.Id, _s.PcId))))
                     return "The link didn't complete. Try again.";
