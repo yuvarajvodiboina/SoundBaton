@@ -60,8 +60,8 @@ troubleshooting and uninstalling.
 - **Windows:** a tray app (.NET 10, WPF). It measures each app's audio level, connects the AirPods
   through the Windows Bluetooth audio stack and reads their battery from Bluetooth LE broadcasts.
 - **The link:** the PC connects to the Mac over Bluetooth LE (GATT) or the local network (UDP
-  discovery on 47820, TCP 47821). Linking uses a 6-digit code; every message after that is signed
-  with the shared key. See [SECURITY.md](SECURITY.md).
+  discovery on 47820, TCP 47821). Linking uses a 6-digit code; every message after that is encrypted
+  and authenticated with a key only the two computers have. See [SECURITY.md](SECURITY.md).
 
 ## Build from source
 
