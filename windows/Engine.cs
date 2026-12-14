@@ -22,6 +22,7 @@ internal sealed class Engine : IDisposable
     private DateTime _lostAt = DateTime.MinValue;         // when the AirPods last left this PC
     private DateTime _attemptedRun = DateTime.MinValue;   // sound run we already tried to switch for
     private DateTime _pauseCheckAt = DateTime.MinValue;
+    private DateTime _fallbackCheckAt = DateTime.MinValue;
 
     private DateTime _lastPopup = DateTime.MinValue;
     private DateTime _lastBleSeen = DateTime.MinValue;
@@ -141,6 +142,7 @@ internal sealed class Engine : IDisposable
                         // AirPods left this PC (another device took them, or they went in the case).
                         _lostAt = now;
                         _lockRetryAt = now + TimeSpan.FromSeconds(1.5);
+                        _fallbackCheckAt = now + TimeSpan.FromSeconds(2);
                         // (Skipped when we already paused on purpose: for a call, or because the Mac asked.)
                         if (_s.PauseWhenTakenAway && !_inCall && now > _skipPauseCheckUntil)
                             _pauseCheckAt = now + TimeSpan.FromMilliseconds(900);
@@ -166,6 +168,19 @@ internal sealed class Engine : IDisposable
             {
                 if (now - _lastSound > TimeSpan.FromSeconds(1.5)) { _soundStart = now; _soundApp = app; } // new run of sound
                 _lastSound = now;
+            }
+
+            // Which output did Windows fall back to when the AirPods left? You didn't choose it, so it
+            // counts as the PC's speakers: playing on it takes the AirPods back. (A USB headset dongle
+            // stays the output even with its headset switched off, and then nothing would ever switch.)
+            if (_fallbackCheckAt != DateTime.MinValue && now >= _fallbackCheckAt)
+            {
+                _fallbackCheckAt = DateTime.MinValue;
+                if (BluetoothAudio.DefaultOutput() is { Worn: true } fb && fb.Name != _s.FallbackOutput)
+                {
+                    _s.FallbackOutput = fb.Name; _s.Save();
+                    Log.Write($"Windows moved the sound to {fb.Name} when the AirPods left -> treating it as the PC's speakers");
+                }
             }
 
             // Like Apple's switching: when the AirPods leave, stop the PC blasting out of its speakers.
@@ -230,7 +245,8 @@ internal sealed class Engine : IDisposable
                 // isn't for the AirPods: leave it alone, and never mute it.
                 var output = sustained ? BluetoothAudio.DefaultOutput() : null;
                 bool otherHeadphones = output is { Worn: true } o
-                    && !o.Name.Contains(_s.DeviceName, StringComparison.OrdinalIgnoreCase);
+                    && !o.Name.Contains(_s.DeviceName, StringComparison.OrdinalIgnoreCase)
+                    && o.Name != _s.FallbackOutput;
                 if (otherHeadphones && sustained && freshRun && _attemptedRun != _soundStart)
                 {
                     _attemptedRun = _soundStart;          // once per run of sound

@@ -14,6 +14,9 @@
     <RootNamespace>SoundBaton</RootNamespace>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <Version>2.7.0</Version>
+    <!-- Test builds get the CI run number, so two builds of one version can be told apart. -->
+    <BuildNumber Condition="'$(BuildNumber)' == ''">0</BuildNumber>
+    <FileVersion>$(Version).$(BuildNumber)</FileVersion>
     <!-- Where updates come from: the GitHub Releases download URL, e.g.
          https://github.com/owner/SoundBaton/releases/latest/download/ (set by the release workflow).
          Empty = this build never updates itself. -->

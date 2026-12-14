@@ -19,7 +19,7 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - name: Build
-        run: dotnet publish windows/SoundBaton.csproj -c Release -r win-x64 -o out
+        run: dotnet publish windows/SoundBaton.csproj -c Release -r win-x64 -p:BuildNumber=${{ github.run_number }} -o out
       - name: Check it's a single file with .NET inside
         shell: bash
         run: |
