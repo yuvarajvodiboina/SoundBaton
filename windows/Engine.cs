@@ -28,6 +28,8 @@ internal sealed class Engine : IDisposable
     private DateTime _lastPopup = DateTime.MinValue;
     private DateTime _lastBleSeen = DateTime.MinValue;
     private int _bleCount;
+    private int _bleTrusted;                               // ... of them close enough to be yours
+    private DateTime _lastTrustedSeen = DateTime.MinValue;
     private short _bleBestRssi = short.MinValue;
     private DateTime _bleReportAt = DateTime.UtcNow.AddMinutes(1);
     private PodStatus? _lastPods;
@@ -155,8 +157,8 @@ internal sealed class Engine : IDisposable
             {
                 _bleReportAt = now.AddMinutes(1);
                 Log.Write(_ble.Error != null ? $"BLE: unavailable ({_ble.Error})"
-                    : $"BLE: {_bleCount} AirPods broadcasts in the last minute{(_bleCount > 0 ? $", strongest {_bleBestRssi} dBm" : "")}");
-                _bleCount = 0; _bleBestRssi = short.MinValue;
+                    : $"BLE: {_bleCount} AirPods broadcasts in the last minute{(_bleCount > 0 ? $", strongest {_bleBestRssi} dBm, {_bleTrusted} close enough to be yours" : "")}");
+                _bleCount = 0; _bleTrusted = 0; _bleBestRssi = short.MinValue;
             }
 
             // Which app (if any) is making sound? Windows system sounds (notification dings) don't count.
@@ -488,12 +490,16 @@ internal sealed class Engine : IDisposable
         var mine = MyModels();
         if (mine.Count > 0 && !mine.Contains(st.ModelId)) return;
         var now = DateTime.UtcNow;
-        bool firstSighting = now - _lastBleSeen > TimeSpan.FromSeconds(45);
         _lastBleSeen = now;
-        _lastPods = st;
         _bleCount++;
-        if (Connected) CheckLowBattery(st);
         if (st.Rssi > _bleBestRssi) _bleBestRssi = st.Rssi;
+        // Same model but a weak signal: probably someone else's AirPods. Their battery isn't yours.
+        if (!st.Trusted) return;
+        _bleTrusted++;
+        bool firstSighting = now - _lastTrustedSeen > TimeSpan.FromSeconds(45);
+        _lastTrustedSeen = now;
+        _lastPods = st;
+        if (Connected) CheckLowBattery(st);
 
         if (firstSighting && _s.SetupDone && _s.BatteryPopup && now - _lastPopup > TimeSpan.FromMinutes(1))
         {

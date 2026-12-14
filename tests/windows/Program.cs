@@ -81,6 +81,11 @@ Check(rightPod != null && !rightPod.FromLeft && rightPod.Right == 90 && rightPod
 var both = PodBroadcast.Parse(Bytes("07-19-01-27-20-2B-86-55-10-00"), -60);
 Check(both != null && both.Left == 60 && both.Right == 80 && both.Case == 50 && both.LeftInEar && both.RightInEar && both.LeftCharging && !both.RightCharging && both.CaseCharging, "broadcast: both pods, case and charging");
 Check(PodBroadcast.Parse(Bytes("07-11-06-27-20-22-F9-8F-10-00"), -60) == null, "broadcast: other Apple frames are ignored");
+// A nearby stranger's AirPods Pro 3 (seen while the user's own case was closed): one pod 80%.
+var stranger = PodBroadcast.Parse(Bytes("07-19-01-27-20-20-F8-8F-11-00-04"), -70);
+Check(stranger != null && !stranger.Trusted, "broadcast: a weak signal (someone else's AirPods) isn't trusted for battery");
+var ownPair = PodBroadcast.Parse(Bytes("07-19-01-27-20-35-AA-B7-31-00-04"), -40);
+Check(ownPair is { Trusted: true, Left: 100, Right: 100, Case: 70 }, "broadcast: your own pair, lid open: 100/100, case 70%");
 Check(LinkText.ShowName("Sam's AirPods - Find My") == "Sam's AirPods" && LinkText.ShowName("AirPods Pro") == "AirPods Pro", "AirPods names without the Find My suffix");
 Check(LinkText.TryPort("47821", out var port) && port == 47821, "a port from a discovery answer");
 Check(!LinkText.TryPort("0", out _) && !LinkText.TryPort("65536", out _) && !LinkText.TryPort("-1", out _) && !LinkText.TryPort("99999999999999999999", out _) && !LinkText.TryPort("x", out _), "bad ports are refused, not thrown");

@@ -14,6 +14,16 @@ internal sealed record PodStatus(
 {
     public int InEarCount => (LeftInEar ? 1 : 0) + (RightInEar ? 1 : 0);
 
+    /// <summary>
+    /// Weakest signal whose battery is believed. Anyone's AirPods of the same model broadcast the
+    /// same way (the part that identifies a pair is encrypted with a key only Apple devices get),
+    /// so signal strength is the tell: your own pair at your desk measures about -25 to -55 dBm,
+    /// someone else's a room away -60 to -80 (and keeps broadcasting while yours sit in a closed,
+    /// silent case).
+    /// </summary>
+    public const short TrustedRssi = -58;
+    public bool Trusted => Rssi >= TrustedRssi;
+
     public string Summary()
     {
         static string P(int? v, bool c) => v is null ? "--" : $"{v}%{(c ? "⚡" : "")}";
