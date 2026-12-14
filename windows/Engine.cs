@@ -29,6 +29,7 @@ internal sealed class Engine : IDisposable
     private int _bleCount;
     private int _bleTrusted;                               // ... of them close enough to be yours
     private DateTime _lastTrustedSeen = DateTime.MinValue;
+    private DateTime _wornNearAt = DateTime.MinValue;     // your AirPods last seen in your ears, close by
     private short _bleBestRssi = short.MinValue;
     private DateTime _bleReportAt = DateTime.UtcNow.AddMinutes(1);
     private PodStatus? _lastPods;
@@ -170,16 +171,16 @@ internal sealed class Engine : IDisposable
                 _lastSound = now;
             }
 
-            // Which output did Windows fall back to when the AirPods left? You didn't choose it, so it
-            // counts as the PC's speakers: playing on it takes the AirPods back. (A USB headset dongle
-            // stays the output even with its headset switched off, and then nothing would ever switch.)
+            // Which output did Windows fall back to when the AirPods left? You didn't choose it, and a
+            // USB headset dongle stays the output even with its headset switched off, so nothing would
+            // ever switch back. Remember it: it gives way to the AirPods while you're wearing them.
             if (_fallbackCheckAt != DateTime.MinValue && now >= _fallbackCheckAt)
             {
                 _fallbackCheckAt = DateTime.MinValue;
                 if (BluetoothAudio.DefaultOutput() is { Worn: true } fb && fb.Name != _s.FallbackOutput)
                 {
                     _s.FallbackOutput = fb.Name; _s.Save();
-                    Log.Write($"Windows moved the sound to {fb.Name} when the AirPods left -> treating it as the PC's speakers");
+                    Log.Write($"Windows moved the sound to {fb.Name} when the AirPods left -> it gives way to the AirPods while you're wearing them");
                 }
             }
 
@@ -244,9 +245,13 @@ internal sealed class Engine : IDisposable
                 // Listening on other headphones (a Razer headset, wired earphones…)? Then this sound
                 // isn't for the AirPods: leave it alone, and never mute it.
                 var output = sustained ? BluetoothAudio.DefaultOutput() : null;
+                // The output Windows fell back to (often a USB headset dongle, which stays "present"
+                // with the headset off) only gives way to the AirPods while you're wearing them
+                // near the PC. Wearing your headset for a game, the AirPods aren't in your ears.
+                bool wearingAirPods = now - _wornNearAt < TimeSpan.FromSeconds(60);
                 bool otherHeadphones = output is { Worn: true } o
                     && !o.Name.Contains(_s.DeviceName, StringComparison.OrdinalIgnoreCase)
-                    && o.Name != _s.FallbackOutput;
+                    && !(o.Name == _s.FallbackOutput && wearingAirPods);
                 if (otherHeadphones && sustained && freshRun && _attemptedRun != _soundStart)
                 {
                     _attemptedRun = _soundStart;          // once per run of sound
@@ -492,6 +497,7 @@ internal sealed class Engine : IDisposable
         bool firstSighting = now - _lastTrustedSeen > TimeSpan.FromSeconds(45);
         _lastTrustedSeen = now;
         _lastPods = st;
+        if (st.InEarCount > 0) _wornNearAt = now;
         if (Connected) CheckLowBattery(st);
 
         if (firstSighting && _s.SetupDone && _s.BatteryPopup && now - _lastPopup > TimeSpan.FromMinutes(1))
