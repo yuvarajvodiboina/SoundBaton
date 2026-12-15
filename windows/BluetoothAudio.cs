@@ -206,10 +206,73 @@ internal static class BluetoothAudio
             .GroupBy(e => e.FilterId, StringComparer.OrdinalIgnoreCase).Select(g => g.First())
             .OrderBy(e => e.IsHandsFree).ToList();
         var hf = parts.FirstOrDefault(e => e.IsHandsFree);
-        if (hf != null) HandsFreeSeen?.Invoke(main.DeviceName, hf.FilterId);
-        else if (HandsFreeFilterFor?.Invoke(main.DeviceName) is { Length: > 0 } known)
+        if (hf != null) { HandsFreeSeen?.Invoke(main.DeviceName, hf.FilterId); return parts; }
+        // Not found through the sound endpoints (Windows doesn't list it while it's disconnected,
+        // and it isn't always wired up the same way): the one remembered, else look for its driver.
+        string? known = HandsFreeFilterFor?.Invoke(main.DeviceName);
+        if (string.IsNullOrEmpty(known))
+        {
+            known = AudioFilters(main.DeviceName).Where(f => f.HandsFree).Select(f => f.FilterId).FirstOrDefault();
+            if (known != null) HandsFreeSeen?.Invoke(main.DeviceName, known);
+        }
+        if (!string.IsNullOrEmpty(known))
             parts.Add(new BtAudioEndpoint("", main.DeviceName + " Hands-Free", main.DeviceName + " Hands-Free", known, true, false));
         return parts;
+    }
+
+    private static readonly Guid KsCategoryAudio = new("6994AD04-93EF-11D0-A3CC-00A0C9223196");
+
+    /// <summary>
+    /// The Bluetooth audio drivers (kernel-streaming filters) of this headset and its hands-free
+    /// half, found by name among Windows' audio device interfaces, as ids the audio API accepts.
+    /// </summary>
+    public static List<(string Name, string FilterId, bool HandsFree)> AudioFilters(string headset)
+    {
+        var found = new List<(string, string, bool)>();
+        try
+        {
+            var aqs = $"System.Devices.InterfaceClassGuid:=\"{{{KsCategoryAudio}}}\"";
+            var all = Windows.Devices.Enumeration.DeviceInformation
+                .FindAllAsync(aqs, null, Windows.Devices.Enumeration.DeviceInformationKind.DeviceInterface).AsTask().GetAwaiter().GetResult();
+            foreach (var d in all)
+            {
+                if (d.Id.IndexOf("BTH", StringComparison.OrdinalIgnoreCase) < 0 || !LinkText.SameHeadset(d.Name, headset)) continue;
+                bool hf = d.Id.IndexOf("BTHHFENUM", StringComparison.OrdinalIgnoreCase) >= 0 || d.Name.EndsWith("Hands-Free", StringComparison.OrdinalIgnoreCase);
+                found.Add((d.Name, "{2}." + d.Id, hf));
+            }
+        }
+        catch (Exception ex) { Log.Write($"audio drivers: {ex.Message}"); }
+        return found;
+    }
+
+    /// <summary>For the check: every sound output Windows has, Bluetooth or not, as SoundBaton sees it.</summary>
+    public static List<string> DescribeAllOutputs()
+    {
+        var lines = new List<string>();
+        var enumerator = NewEnumerator();
+        try
+        {
+            if (enumerator.EnumAudioEndpoints(EDataFlow.eRender, DeviceState.Active | DeviceState.Unplugged | DeviceState.NotPresent, out var collection) != 0) return lines;
+            collection.GetCount(out var count);
+            for (uint i = 0; i < count; i++)
+            {
+                if (collection.Item(i, out var device) != 0) continue;
+                try
+                {
+                    device.GetState(out var state);
+                    string name = GetStringProperty(device, PKEY_Device_FriendlyName) ?? "?";
+                    string iface = GetStringProperty(device, PKEY_DeviceInterface_FriendlyName) ?? "?";
+                    string filter = "?";
+                    try { filter = GetConnectedFilterId(device) ?? "(none)"; } catch (Exception ex) { filter = $"(error {ex.Message})"; }
+                    lines.Add($"{name} | {iface} | state {state} | filter {filter}");
+                }
+                catch (Exception ex) { lines.Add($"endpoint {i}: {ex.Message}"); }
+                finally { Marshal.ReleaseComObject(device); }
+            }
+            Marshal.ReleaseComObject(collection);
+        }
+        finally { Marshal.ReleaseComObject(enumerator); }
+        return lines;
     }
 
     /// <summary>Remember / look up a headset's hands-free driver (wired to the settings by the engine).</summary>

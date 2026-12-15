@@ -22,6 +22,14 @@ internal static class Diagnostics
         output(match != null
             ? $"   OK: will control '{match.DeviceName}' ({(match.IsConnected ? "connected now" : "not connected now")})"
             : $"   PROBLEM: nothing matches '{s.DeviceName}'. Pick your AirPods in the Headphones list.");
+        if (match != null)
+        {
+            foreach (var p in BluetoothAudio.Parts(match)) output($"   part: {p.DeviceName}{(p.IsHandsFree ? " (hands-free)" : "")} -> {p.FilterId}");
+            foreach (var f in BluetoothAudio.AudioFilters(match.DeviceName)) output($"   driver: {f.Name}{(f.HandsFree ? " (hands-free)" : "")} -> {f.FilterId}");
+        }
+        output("   all sound outputs:");
+        try { foreach (var l in BluetoothAudio.DescribeAllOutputs()) output($"     {l}"); }
+        catch (Exception ex) { output($"     ERROR: {ex.Message}"); }
         output("");
 
         output("2) Sound detection (play something now to see the level move):");
