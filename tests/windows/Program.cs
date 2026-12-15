@@ -94,6 +94,8 @@ Check(!SwitchRule.HeadsetKeepsSound(false, "Speakers (Realtek(R) Audio)", "AirPo
 Check(!SwitchRule.HeadsetKeepsSound(true, "Headphones (Sam's AirPods)", "AirPods", true, false, ""), "the AirPods themselves aren't another headset");
 Check(SwitchRule.HeadsetKeepsSound(true, razer, "AirPods", false, false, "") && !SwitchRule.HeadsetKeepsSound(true, razer, "AirPods", false, false, razer), "no Bluetooth LE: only the fallback output gives way");
 Check(LinkText.SameHeadset("Sam's AirPods - Find My Hands-Free", "Sam's AirPods - Find My") && LinkText.SameHeadset("Sam's AirPods", "Sam's AirPods"), "a headset's hands-free half belongs to it");
+Check(LinkText.SameHeadset("@System32\\drivers\\bthhfenum.sys,#2;%1 Hands-Free%0\r\n;(Sam's AirPods - Find My)", "Sam's AirPods - Find My"), "the hands-free name Windows hands out unexpanded");
+Check(!LinkText.SameHeadset("@System32\\drivers\\bthhfenum.sys,#2;%1 Hands-Free%0\r\n;(Sam's AirPods Pro)", "Sam's AirPods"), "an unexpanded name of another headset doesn't match");
 Check(!LinkText.SameHeadset("AirPods Pro", "AirPods") && !LinkText.SameHeadset("AirPods Pro Hands-Free", "AirPods"), "another headset whose name starts the same doesn't");
 Check(LinkText.ShowName("Sam's AirPods - Find My") == "Sam's AirPods" && LinkText.ShowName("AirPods Pro") == "AirPods Pro", "AirPods names without the Find My suffix");
 Check(LinkText.TryPort("47821", out var port) && port == 47821, "a port from a discovery answer");

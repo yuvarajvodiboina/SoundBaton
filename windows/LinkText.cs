@@ -46,9 +46,12 @@ internal static class LinkText
     /// <summary>True when an audio device name is this headset or its hands-free (mic) half, e.g.
     /// "Sam's AirPods - Find My Hands-Free" for "Sam's AirPods - Find My". Not another headset
     /// whose name only starts the same ("AirPods Pro" isn't part of "AirPods").</summary>
+    /// Windows sometimes hands out the hands-free name unexpanded, as
+    /// "@System32\drivers\bthhfenum.sys,#2;%1 Hands-Free%0\r\n;(Sam's AirPods - Find My)".
     public static bool SameHeadset(string name, string headset) =>
         name.Equals(headset, StringComparison.OrdinalIgnoreCase)
-        || name.Equals(headset + " Hands-Free", StringComparison.OrdinalIgnoreCase);
+        || name.Equals(headset + " Hands-Free", StringComparison.OrdinalIgnoreCase)
+        || (name.StartsWith('@') && name.TrimEnd().EndsWith(";(" + headset + ")", StringComparison.OrdinalIgnoreCase));
 
     public static string ShowName(string? n)
     {

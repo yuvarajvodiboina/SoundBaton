@@ -38,6 +38,7 @@ internal static class BluetoothAudio
 
     private static PropertyKey PKEY_Device_FriendlyName = new(new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), 14);
     private static PropertyKey PKEY_DeviceInterface_FriendlyName = new(new Guid("026E516E-B814-414B-83CD-856D6FEF4822"), 2);
+    private static PropertyKey PKEY_Device_Desc = new(new Guid("B3F8FA53-0004-438E-9003-51A46E139BFC"), 6);
 
     private static IMMDeviceEnumerator NewEnumerator() => (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
 
@@ -144,7 +145,10 @@ internal static class BluetoothAudio
             return null; // not Bluetooth
 
         string name = GetStringProperty(device, PKEY_Device_FriendlyName) ?? id;
-        string devName = GetStringProperty(device, PKEY_DeviceInterface_FriendlyName) ?? name;
+        string devName = GetStringProperty(device, PKEY_DeviceInterface_FriendlyName) ?? "";
+        // Hands-free endpoints can carry an empty or unexpanded ("@…") interface name; the
+        // device description next to it is the plain "<headset> Hands-Free".
+        if (devName.Length == 0 || devName.StartsWith('@')) devName = GetStringProperty(device, PKEY_Device_Desc) ?? (devName.Length > 0 ? devName : name);
         bool handsFree = filterId.IndexOf("BTHHFENUM", StringComparison.OrdinalIgnoreCase) >= 0
                          || filterId.IndexOf("0000111e", StringComparison.OrdinalIgnoreCase) >= 0
                          || name.Contains("Hands-Free", StringComparison.OrdinalIgnoreCase);
@@ -261,7 +265,7 @@ internal static class BluetoothAudio
                 {
                     device.GetState(out var state);
                     string name = GetStringProperty(device, PKEY_Device_FriendlyName) ?? "?";
-                    string iface = GetStringProperty(device, PKEY_DeviceInterface_FriendlyName) ?? "?";
+                    string iface = $"{GetStringProperty(device, PKEY_DeviceInterface_FriendlyName) ?? "?"} / {GetStringProperty(device, PKEY_Device_Desc) ?? "?"}";
                     string filter = "?";
                     try { filter = GetConnectedFilterId(device) ?? "(none)"; } catch (Exception ex) { filter = $"(error {ex.Message})"; }
                     lines.Add($"{name} | {iface} | state {state} | filter {filter}");
