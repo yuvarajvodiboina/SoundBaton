@@ -20,6 +20,7 @@ internal sealed class Engine : IDisposable
     private DateTime _lastEndpointCheck = DateTime.MinValue;
     private int _busy;                                    // 1 while a connect/disconnect runs
     private DateTime _lostAt = DateTime.MinValue;         // when the AirPods last left this PC
+    private DateTime _settleUntil = DateTime.MinValue;    // sound starting before this came from letting go
     private DateTime _attemptedRun = DateTime.MinValue;   // sound run we already tried to switch for
     private DateTime _pauseCheckAt = DateTime.MinValue;
     private DateTime _fallbackCheckAt = DateTime.MinValue;
@@ -251,7 +252,7 @@ internal sealed class Engine : IDisposable
                 // "Whoever starts playing last wins": only a run of sound that began AFTER the AirPods
                 // left this PC triggers a switch, and only once per run. This prevents ping-pong when
                 // two computers play at the same time.
-                bool freshRun = _soundStart > _lostAt && _soundStart != _attemptedRun;
+                bool freshRun = _soundStart > _lostAt && _soundStart > _settleUntil && _soundStart != _attemptedRun;
                 bool sustained = sound && freshRun && now - _soundStart >= TimeSpan.FromSeconds(_s.SwitchDelaySeconds);
                 bool nearbyOk = !_s.RequireNearby || _ble.Error != null || now - _lastBleSeen < TimeSpan.FromMinutes(2);
                 // Listening on other headphones (a Razer headset, wired earphones…)? Then this sound
@@ -388,6 +389,7 @@ internal sealed class Engine : IDisposable
             finally
             {
                 Thread.Sleep(500);
+                SettleAfterRelease();
                 _lastEndpointCheck = DateTime.MinValue;
                 Volatile.Write(ref _busy, 0);
                 StateChanged?.Invoke();
@@ -625,12 +627,20 @@ internal sealed class Engine : IDisposable
             finally
             {
                 Thread.Sleep(300);
+                SettleAfterRelease();
                 _lastEndpointCheck = DateTime.MinValue;
                 Volatile.Write(ref _busy, 0);
                 StateChanged?.Invoke();
             }
         });
     }
+
+    /// <summary>
+    /// Letting go can stall Windows' sound for a while (its disconnect call took 10 s); when it
+    /// comes back it looks like sound that just started, and the PC took the AirPods straight back
+    /// from the Mac. Sound that starts within 6 s of letting go doesn't count.
+    /// </summary>
+    private void SettleAfterRelease() => _settleUntil = DateTime.UtcNow + TimeSpan.FromSeconds(6);
 
     public string MacLinkStatus => _link.Status;
 
