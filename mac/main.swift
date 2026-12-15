@@ -389,6 +389,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var runStart: Date?                 // start of the current stretch of audio
     private var lastPlaying = Date.distantPast  // last tick that had audio
     private var attemptedRun: Date?             // run we already tried to switch for
+    private var autoRetryAt = Date.distantPast   // after a failed switch on play: not again until then
     private var runApp: String?                 // app that started the current stretch of audio
     private var lostAt = Date.distantPast       // when the AirPods last left this Mac
     private var playingWhenLost = false
@@ -936,7 +937,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
               now.timeIntervalSince(start) >= triggerSeconds else { return }
         attemptedRun = start
         if let a = runApp { model.lastTrigger = a }
-        connect(d, reason: "\(runApp ?? "This Mac") started playing")
+        // The last try just failed (AirPods in their case, or busy with another device): every
+        // try blocks for half a minute, so don't go again for every new sound straight away.
+        if now < autoRetryAt {
+            Log.write("\(runApp ?? "This Mac") started playing -> not trying yet, the last try failed a moment ago")
+            return
+        }
+        connect(d, reason: "\(runApp ?? "This Mac") started playing") { [weak self] ok in
+            self?.autoRetryAt = ok ? .distantPast : Date().addingTimeInterval(60)
+        }
     }
 
     // MARK: iPhone calls
