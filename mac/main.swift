@@ -349,8 +349,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             if !warned, v <= 10 {
                 lowWarned[name] = true
                 Log.write("\(name) battery low (\(v)%)")
-                let n = UNMutableNotificationContent(); n.title = "SoundBaton"; n.body = "\(name) battery is low (\(v)%)."
-                UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: n, trigger: nil))
+                post("\(name) battery is low (\(v)%).")
             } else if warned, v >= 20 { lowWarned[name] = false }
         }
     }
@@ -365,19 +364,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private func setUpNotices() {
         let c = UNUserNotificationCenter.current()
         c.delegate = self
-        c.requestAuthorization(options: [.alert]) { ok, _ in if !ok { Log.write("notifications: not allowed") } }
+        c.requestAuthorization(options: [.alert, .sound]) { [weak self] ok, error in
+            // macOS refuses Notification Center to apps not signed with an Apple developer ID:
+            // then SoundBaton shows its own banners instead.
+            if let error { DispatchQueue.main.async { self?.ncRefused = true }; Log.write("notifications: macOS refused the request: \(error.localizedDescription) (\((error as NSError).domain) \((error as NSError).code)), using SoundBaton's own banners") }
+            else if !ok { Log.write("notifications: turned off for SoundBaton in System Settings") }
+            else { Log.write("notifications: allowed") }
+            self?.refreshNoticePermission()
+        }
+    }
+
+    /// Whether macOS lets SoundBaton show notifications; the Settings page shows a fix when it doesn't.
+    private func refreshNoticePermission() {
+        UNUserNotificationCenter.current().getNotificationSettings { [weak self] s in
+            let state: String
+            switch s.authorizationStatus {
+            case .authorized, .provisional: state = s.alertSetting == .disabled ? "banners off" : "on"
+            case .denied: state = "off"
+            default: state = "not asked"
+            }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                let shown = self.ncRefused && state != "on" ? "own" : state
+                if self.model.noticePermission != shown { Log.write("notifications: \(shown)") }
+                self.model.noticePermission = shown
+            }
+        }
+    }
+
+    private var ncRefused = false
+
+    /// Low battery, switch and update notices. Each kind has its own on/off in Settings.
+    private func post(_ text: String) {
+        guard Thread.isMainThread else { DispatchQueue.main.async { self.post(text) }; return }
+        Log.write("notice: \(text)")
+        switch model.noticePermission {
+        case "on": break
+        case "off", "banners off": return   // turned off in System Settings: that's the user's choice
+        default:
+            MainActor.assumeIsolated { Banner.shared.show(text, icon: AppDelegate.bundleIcon) }
+            return
+        }
+        let n = UNMutableNotificationContent()
+        n.title = "SoundBaton"
+        n.body = text
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: n, trigger: nil)) { error in
+            if let error { Log.write("notification not shown: \(error.localizedDescription)") }
+        }
     }
 
     private func notice(_ text: String) {
         guard switchNotices else { return }
-        let n = UNMutableNotificationContent()
-        n.title = "SoundBaton"
-        n.body = text
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: n, trigger: nil))
+        post(text)
     }
 
     func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
-        done([.banner])
+        done([.banner, .list])
     }
 
     private var item: NSStatusItem!
@@ -539,6 +581,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         model.onLowBatteryAlert = { [weak self] v in self?.defaults.set(v, forKey: "lowBatteryAlert"); self?.model.lowBatteryAlert = v }
         model.onSwitchNotices = { [weak self] v in self?.switchNotices = v }
         setUpNotices()
+        model.onFixNotices = { [weak self] in
+            // Never asked (or asked by an older build that macOS refused): ask now, else open the page.
+            if self?.model.noticePermission == "not asked" { self?.setUpNotices() }
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=local.soundbaton.mac")!)
+        }
+        model.onCheckNotices = { [weak self] in self?.refreshNoticePermission() }
+        Banner.shared.onClick = { [weak self] in self?.showWindow() }
+        model.onTestNotice = { [weak self] in self?.post("Notifications work. You'll see switch and low battery notices here.") }
         model.onIgnoreApps = { [weak self] list in
             Audio.ignoredApps = list
             self?.model.ignoredApps = list

@@ -46,6 +46,10 @@ final class Model: ObservableObject {
     var onIdleRelease: (Bool) -> Void = { _ in }
     @Published var lowBatteryAlert = true
     var onLowBatteryAlert: (Bool) -> Void = { _ in }
+    @Published var noticePermission = "checking"   // "on", "own" (macOS refused, own banners), "off", "banners off", "not asked"
+    var onFixNotices: () -> Void = {}
+    var onCheckNotices: () -> Void = {}
+    var onTestNotice: () -> Void = {}
     @Published var linkVia = "auto"                // how the PC link connects: "wifi" or "bluetooth"
     @Published var pcVia = ""                      // what the live link actually uses ("Wi-Fi"/"Bluetooth")
     @Published var page = "overview"              // sidebar selection in the main window
@@ -531,6 +535,22 @@ struct SwitchingPage: View {
                     Text("Switch notices")
                     Text("A small notification when the AirPods switch, can't, or your PC is using them")
                 }
+                if ["off", "banners off", "not asked"].contains(model.noticePermission) {
+                    LabeledContent {
+                        Button(model.noticePermission == "not asked" ? "Allow" : "Open Settings") { model.onFixNotices() }
+                    } label: {
+                        Label(model.noticePermission == "banners off" ? "Notification banners are off" : "Notifications are off for SoundBaton", systemImage: "bell.slash")
+                            .foregroundStyle(.orange)
+                        Text("Turn on Allow notifications for SoundBaton, or these notices won't show")
+                    }
+                } else {
+                    LabeledContent {
+                        Button("Send a test") { model.onTestNotice() }
+                    } label: {
+                        Text("Notifications")
+                        if model.noticePermission == "own" { Text("Shown as SoundBaton banners at the top right of the screen") }
+                    }
+                }
             } header: {
                 Text("Automatic switching")
             }
@@ -571,6 +591,9 @@ struct SwitchingPage: View {
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
         .pageTitle("Switching")
+        // Pick up a change made in System Settings when the window comes back.
+        .onAppear { model.onCheckNotices() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in model.onCheckNotices() }
     }
 }
 
@@ -1062,5 +1085,100 @@ struct MenuBarView: View {
         }
         .padding(16)
         .frame(width: 300)
+    }
+}
+
+// MARK: - SoundBaton's own banner
+
+/// A notification-style banner at the top right, for when macOS won't let SoundBaton use
+/// Notification Center (it does that for apps that aren't signed with an Apple developer ID).
+/// Click it to open SoundBaton; it goes away by itself after a few seconds.
+@MainActor
+final class Banner {
+    static let shared = Banner()
+    private var panel: NSPanel?
+    private var hideWork: DispatchWorkItem?
+    var onClick: () -> Void = {}
+
+    func show(_ text: String, icon: NSImage) {
+        let view = BannerView(text: text, icon: icon, onClick: { [weak self] in self?.hide(); self?.onClick() },
+                              onClose: { [weak self] in self?.hide() })
+        let host = NSHostingView(rootView: view)
+        host.frame.size = host.fittingSize
+        let p = panel ?? makePanel()
+        p.contentView = host
+        let size = NSSize(width: 360, height: max(60, host.fittingSize.height))
+        guard let screen = NSScreen.main else { return }
+        let vf = screen.visibleFrame
+        let end = NSRect(x: vf.maxX - size.width - 12, y: vf.maxY - size.height - 10, width: size.width, height: size.height)
+        if !p.isVisible {
+            p.setFrame(end.offsetBy(dx: 30, dy: 0), display: false)
+            p.alphaValue = 0
+            p.orderFrontRegardless()
+        }
+        NSAnimationContext.runAnimationGroup { c in
+            c.duration = 0.25
+            p.animator().setFrame(end, display: true)
+            p.animator().alphaValue = 1
+        }
+        hideWork?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.hide() }
+        hideWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: w)
+    }
+
+    func hide() {
+        hideWork?.cancel()
+        guard let p = panel, p.isVisible else { return }
+        NSAnimationContext.runAnimationGroup({ c in
+            c.duration = 0.2
+            p.animator().alphaValue = 0
+        }, completionHandler: { p.orderOut(nil) })
+    }
+
+    private func makePanel() -> NSPanel {
+        let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        p.level = .statusBar
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = true
+        p.hidesOnDeactivate = false
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        panel = p
+        return p
+    }
+}
+
+private struct BannerView: View {
+    let text: String
+    let icon: NSImage
+    let onClick: () -> Void
+    let onClose: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(nsImage: icon).resizable().frame(width: 32, height: 32)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("SoundBaton").font(.system(size: 13, weight: .semibold))
+                Text(text).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .frame(width: 360, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.primary.opacity(0.08)))
+        .overlay(alignment: .topTrailing) {
+            Button(action: onClose) {
+                Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
+                    .frame(width: 18, height: 18).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).padding(8)
+            .accessibilityLabel("Close")
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onClick)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
     }
 }
