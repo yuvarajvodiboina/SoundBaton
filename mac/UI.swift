@@ -366,7 +366,7 @@ struct OverviewPage: View {
                         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                         VStack(alignment: .leading, spacing: 3) {
                             Text("Can't reach \(model.pcName)").font(.system(size: 13, weight: .semibold))
-                            Text("Switching with the PC is paused. Check that the PC is on and awake, SoundBaton is open there (it sits in the system tray), and it's within Bluetooth range\(model.linkVia == "wifi" ? " and on the same Wi-Fi as this Mac" : "").")
+                            Text("Switching with the PC is paused. Check that the PC is on and awake, SoundBaton is open there (it sits in the system tray), and it's \(model.linkVia == "wifi" ? "on the same Wi-Fi as this Mac" : model.linkVia == "bluetooth" ? "within Bluetooth range" : "on the same Wi-Fi as this Mac or within Bluetooth range").")
                                 .font(.system(size: 11.5)).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -384,7 +384,7 @@ struct OverviewPage: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
-                    Picker("", selection: Binding(get: { model.lockTo }, set: { model.onLock($0) })) {
+                    Picker("Keep AirPods on", selection: Binding(get: { model.lockTo }, set: { model.onLock($0) })) {
                         Text("Automatic").tag("off")
                         Text("This Mac").tag("mac")
                         Text("PC").tag("pc")
@@ -499,7 +499,9 @@ extension View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title).font(.system(size: 22, weight: .bold))
                 .padding(.leading, 30).padding(.top, 30).padding(.bottom, -4)
-            self
+                .accessibilityAddTraits(.isHeader)
+            // Clipped, so rows scrolled up go under the title's edge instead of over the title.
+            self.clipped()
         }
     }
 }
@@ -556,7 +558,7 @@ struct SwitchingPage: View {
             }
             Section {
                 ForEach(model.ignoredApps, id: \.self) { app in
-                    LabeledContent(app) {
+                    LabeledContent(AppNames.display(app)) {
                         Button("Remove") { model.onIgnoreApps(model.ignoredApps.filter { $0 != app }) }
                     }
                 }
@@ -564,7 +566,7 @@ struct SwitchingPage: View {
                     LabeledContent {
                         Button("Ignore") { model.onIgnoreApps(model.ignoredApps + [model.lastTrigger]) }
                     } label: {
-                        Text(model.lastTrigger)
+                        Text(AppNames.display(model.lastTrigger))
                         Text("Last app that took the AirPods to this Mac")
                     }
                 }
@@ -668,7 +670,11 @@ struct PCPage: View {
 
 struct AboutPage: View {
     @ObservedObject var model: Model
-    private var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "" }
+    private var version: String {
+        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        return b.isEmpty || b == "0" ? v : "\(v) (build \(b))"
+    }
     var body: some View {
         Form {
             Section {
@@ -683,14 +689,15 @@ struct AboutPage: View {
                 .padding(.vertical, 6)
             }
             Section {
-                Toggle(isOn: Binding(get: { model.autoUpdate }, set: model.onAutoUpdate)) {
+                Toggle(isOn: Binding(get: { model.autoUpdate && Updater.enabled }, set: model.onAutoUpdate)) {
                     Text("Install updates automatically")
                     Text("Only releases signed by SoundBaton. It waits until you're not listening.")
                 }
+                .disabled(!Updater.enabled)
                 LabeledContent {
-                    Button("Check Now", action: model.onCheckUpdates)
+                    Button("Check Now", action: model.onCheckUpdates).disabled(!Updater.enabled)
                 } label: {
-                    Text("Updates")
+                    Text("Check for updates")
                     Text(model.updateStatus)
                 }
             } header: {
@@ -1180,5 +1187,40 @@ private struct BannerView: View {
         .onTapGesture(perform: onClick)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+    }
+}
+
+// MARK: - App names
+
+/// The name people know an app by: "com.google.Chrome.helper" -> "Google Chrome".
+enum AppNames {
+    private static var cache: [String: String] = [:]
+
+    static func display(_ id: String) -> String {
+        if let n = cache[id] { return n }
+        let n = lookUp(id)
+        cache[id] = n
+        return n
+    }
+
+    private static func lookUp(_ id: String) -> String {
+        guard id.contains(".") else { return id }   // already a plain name
+        var parts = id.split(separator: ".").map(String.init)
+        // Helper processes (Chrome, Electron apps) are named after their app plus ".helper" etc.
+        if let i = parts.firstIndex(where: { $0.lowercased().contains("helper") }), i >= 2 { parts = Array(parts[..<i]) }
+        while parts.count >= 2 {
+            let candidate = parts.joined(separator: ".")
+            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: candidate) {
+                return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+            }
+            parts.removeLast()
+        }
+        // WebKit's audio process plays for Safari (and other apps' web views).
+        if id.hasPrefix("com.apple.WebKit") { return "Safari" }
+        // Not installed here: guess from the id, skipping generic endings ("com.spotify.client").
+        let generic: Set<String> = ["client", "app", "desktop", "mac", "macos", "osx", "player", "gpu", "renderer"]
+        let words = id.split(separator: ".").map(String.init).dropFirst()
+        let word = words.last(where: { !generic.contains($0.lowercased()) }) ?? words.last ?? id
+        return word.prefix(1).uppercased() + word.dropFirst()
     }
 }

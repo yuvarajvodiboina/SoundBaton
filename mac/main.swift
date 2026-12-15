@@ -765,7 +765,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 self.model.lastEvent = ok ? "Switched to this Mac (\(reason.lowercased()))" : "Couldn't connect. Are the AirPods out of the case?"
                 if !ok { Log.write("connect failed") }
                 if ok, reason.hasSuffix("started playing") {
-                    self.notice("AirPods switched to this Mac for \(reason.replacingOccurrences(of: " started playing", with: "")).")
+                    self.notice("AirPods switched to this Mac for \(AppNames.display(reason.replacingOccurrences(of: " started playing", with: ""))).")
                 }
                 if ok { self.failNoticeShown = false }
                 else if reason != Self.lockReason, !self.failNoticeShown {
