@@ -291,8 +291,12 @@ internal sealed class AppWindow : Window
         page.Children.Add(ignoredList);
 
         page.Children.Add(SectionHeader("This PC"));
-        page.Children.Add(SettingCard(IcBattery, "Show battery when the case opens", "A card pops up above the clock", Tog(_s.BatteryPopup, v => _s.BatteryPopup = v)));
         page.Children.Add(SettingCard(IcWarning, "Low battery notice", "When an AirPod drops to 10%", Tog(_s.LowBatteryAlert, v => _s.LowBatteryAlert = v)));
+        page.Children.Add(Notices.WindowsAllows()
+            ? SettingCard(IcBell, "Notifications", "Shown in the corner of the screen. None? Check Do not disturb",
+                Fluent.Button("Send a test", () => _engine.TestNotice()))
+            : SettingCard(IcBell, "Windows notifications are off", "Turn them on, or SoundBaton's notices won't show",
+                Fluent.Button("Open settings", () => Notices.OpenSettings(), accent: true)));
         page.Children.Add(SettingCard(IcKeyboard, "Ctrl+Alt+A switches the AirPods", "From any app: sends them to your Mac, or brings them here", Tog(_s.Hotkey, v => { _s.Hotkey = v; _setHotkey(v); })));
         var startup = new FluentToggle(Settings.StartWithWindows);
         startup.Toggled += v => { Settings.SetStartWithWindows(v, userChoice: true); _s.StartAtSignIn = v; _s.Save(); };

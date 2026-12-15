@@ -16,7 +16,6 @@ internal sealed class TrayApp : ApplicationContext
     private readonly HotkeyWindow _hotkey;
     private readonly SynchronizationContext _ui;
     private readonly Icon _iconOn, _iconOff;
-    private BatteryPopup? _popup;
     private Updater? _updater;                  // what clicking the current notice does
     private AppWindow? _window;
     private SetupWindow? _setup;
@@ -36,17 +35,16 @@ internal sealed class TrayApp : ApplicationContext
 
         _engine = new Engine(_s);
         _engine.StateChanged += () => _ui.Post(_ => UpdateTray(), null);
-        _engine.ShowPopup += st => _ui.Post(_ => ShowBattery(force: false, st), null);
         _updater = new Updater(_s, () => _engine.ListeningNow);
-        _updater.Notify += msg => _ui.Post(_ => { _tray.ShowBalloonTip(4000, "SoundBaton", msg, ToolTipIcon.Info); }, null);
-        _engine.Notify += msg => _ui.Post(_ => { _tray.ShowBalloonTip(4000, "SoundBaton", msg, ToolTipIcon.Info); }, null);
+        _updater.Notify += msg => _ui.Post(_ => Notice(msg), null);
+        _engine.Notify += msg => _ui.Post(_ => Notice(msg), null);
 
         _hotkey = new HotkeyWindow(() => _engine.HotkeySwitch());
         if (_s.Hotkey && !_hotkey.Register())
             Log.Write("Ctrl+Alt+A is already used by another app; hotkey disabled");
 
         if (_engine.BleError != null)
-            _tray.ShowBalloonTip(5000, "SoundBaton", "Bluetooth LE isn't available, so the battery display is off. Switching still works.", ToolTipIcon.Warning);
+            Notice("Bluetooth LE isn't available, so the battery display is off. Switching still works.", ToolTipIcon.Warning);
 
         Log.Write($"SoundBaton {Log.FileVersion} started from {Environment.ProcessPath}. Device pattern '{_s.DeviceName}'.");
         Listen(Installer.QuitEventName, () => ExitThread());
@@ -99,7 +97,7 @@ internal sealed class TrayApp : ApplicationContext
     private void SetHotkey(bool on)
     {
         if (on && !_hotkey.Register())
-            _tray.ShowBalloonTip(4000, "SoundBaton", "Ctrl+Alt+A is already used by another app.", ToolTipIcon.Warning);
+            Notice("Ctrl+Alt+A is already used by another app.", ToolTipIcon.Warning);
         if (!on) _hotkey.Unregister();
     }
 
@@ -117,7 +115,6 @@ internal sealed class TrayApp : ApplicationContext
         string text = $"{name}: {(on ? "connected" : _engine.Endpoint == null ? "not paired" : "not connected")}";
         if (_engine.Pods is { } p) text += "\n" + p.Summary();
         _tray.Text = text.Length > 127 ? text[..127] : text;
-        _popup?.UpdateStatus(_engine.Pods, on);
     }
 
     private void BuildMenu()
@@ -159,16 +156,13 @@ internal sealed class TrayApp : ApplicationContext
         catch (Exception ex) { Log.Write($"open {target}: {ex.Message}"); }
     }
 
-    private void ShowBattery(bool force, PodStatus? st = null)
+    /// A Windows notification (shown as a banner, then kept in the notification centre). Logged, so
+    /// "not sent" and "sent but hidden by Do not disturb" can be told apart.
+    private void Notice(string text, ToolTipIcon icon = ToolTipIcon.Info)
     {
-        st ??= _engine.Pods;
-        if (st == null && !force) return;
-        if (_popup == null || _popup.IsDisposed)
-        {
-            _popup = new BatteryPopup(() => _engine.Toggle("battery pop-up"));
-        }
-        _popup.UpdateStatus(st, _engine.Connected);
-        _popup.ShowNearTray();
+        bool off = !Notices.WindowsAllows();
+        Log.Write($"notice: {text}{(off ? " (Windows notifications are turned off)" : "")}");
+        _tray.ShowBalloonTip(5000, "SoundBaton", text, icon);
     }
 
     protected override void ExitThreadCore()

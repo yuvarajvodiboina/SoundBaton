@@ -134,7 +134,7 @@ internal static class Fluent
         IcBattery = "", IcBluetooth = "", IcKeyboard = "", IcSwitch = "", IcLaptop = "",
         IcCheck = "", IcPlay = "", IcRefresh = "", IcInfo = "", IcCharge = "",
         IcShield = "", IcClock = "", IcChevron = "", IcDelete = "", IcDoc = "", IcApp = "",
-        IcWarning = "\uE7BA";
+        IcWarning = "\uE7BA", IcBell = "\uEA8F";
 
     // ---- cards ----
 

@@ -100,7 +100,7 @@ Mac: **Switching** and **Windows PC** pages. Windows: **Settings** and **Mac lin
 | Low battery notice | When an AirPod drops to 10% |
 | Ignored apps | Sound from these apps never takes the AirPods. Emulators and virtual machines are always ignored, because they keep a silent sound stream open |
 | Connect over | **Automatic**, **Wi-Fi** or **Bluetooth**: how the two computers talk to each other |
-| Show battery when the case opens (Windows) | A small card above the clock |
+| Notifications | **Send a test** shows one. If macOS won't let SoundBaton use Notification Center, it shows its own banner at the top right instead. On Windows, check Do not disturb if none appear |
 | Start with Windows / Open at login | Starts SoundBaton when you sign in |
 
 On Windows, a USB or wired headset of your own is left alone and never muted. Only when you're

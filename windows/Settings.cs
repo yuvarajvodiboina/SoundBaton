@@ -89,7 +89,6 @@ internal sealed class Settings
     public string PendingUnmute { get; set; } = "";
 
     /// <summary>Show the battery card when the case is opened nearby.</summary>
-    public bool BatteryPopup { get; set; } = true;
 
     /// <summary>Disconnect after this many minutes of silence so other devices can take over (0 = never).</summary>
     public int IdleDisconnectMinutes { get; set; } = 0;

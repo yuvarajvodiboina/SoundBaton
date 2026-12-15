@@ -25,7 +25,6 @@ internal sealed class Engine : IDisposable
     private DateTime _pauseCheckAt = DateTime.MinValue;
     private DateTime _fallbackCheckAt = DateTime.MinValue;
 
-    private DateTime _lastPopup = DateTime.MinValue;
     private DateTime _lastBleSeen = DateTime.MinValue;
     private int _bleCount;
     private int _bleTrusted;                               // ... of them close enough to be yours
@@ -49,8 +48,8 @@ internal sealed class Engine : IDisposable
     public bool ListeningNow => Connected && DateTime.UtcNow - _lastSound < TimeSpan.FromMinutes(2);
 
     public event Action? StateChanged;
-    public event Action<PodStatus>? ShowPopup;
     public event Action<string>? Notify;
+    public void TestNotice() => Notify?.Invoke("Notifications work. You'll see switch and low battery notices here.");
     /// <summary>A notice with an action: clicking it runs the action (e.g. "switch anyway").</summary>
     /// <summary>The app that last tried to take the AirPods to this PC (for "Ignore this app").</summary>
     public string LastTriggerApp { get; private set; } = "";
@@ -517,17 +516,10 @@ internal sealed class Engine : IDisposable
         // Same model but a weak signal: probably someone else's AirPods. Their battery isn't yours.
         if (!st.Trusted) return;
         _bleTrusted++;
-        bool firstSighting = now - _lastTrustedSeen > TimeSpan.FromSeconds(45);
         _lastTrustedSeen = now;
         _lastPods = st;
         if (st.InEarCount > 0) _wornNearAt = now;
         if (Connected) CheckLowBattery(st);
-
-        if (firstSighting && _s.SetupDone && _s.BatteryPopup && now - _lastPopup > TimeSpan.FromMinutes(1))
-        {
-            _lastPopup = now;
-            ShowPopup?.Invoke(st);
-        }
 
         StateChanged?.Invoke();
     }
