@@ -93,6 +93,8 @@ Check(!SwitchRule.HeadsetKeepsSound(true, razer, "AirPods", true, true, ""), "he
 Check(!SwitchRule.HeadsetKeepsSound(false, "Speakers (Realtek(R) Audio)", "AirPods", true, false, ""), "PC speakers never keep the sound");
 Check(!SwitchRule.HeadsetKeepsSound(true, "Headphones (Sam's AirPods)", "AirPods", true, false, ""), "the AirPods themselves aren't another headset");
 Check(SwitchRule.HeadsetKeepsSound(true, razer, "AirPods", false, false, "") && !SwitchRule.HeadsetKeepsSound(true, razer, "AirPods", false, false, razer), "no Bluetooth LE: only the fallback output gives way");
+Check(LinkText.SameHeadset("Sam's AirPods - Find My Hands-Free", "Sam's AirPods - Find My") && LinkText.SameHeadset("Sam's AirPods", "Sam's AirPods"), "a headset's hands-free half belongs to it");
+Check(!LinkText.SameHeadset("AirPods Pro", "AirPods") && !LinkText.SameHeadset("AirPods Pro Hands-Free", "AirPods"), "another headset whose name starts the same doesn't");
 Check(LinkText.ShowName("Sam's AirPods - Find My") == "Sam's AirPods" && LinkText.ShowName("AirPods Pro") == "AirPods Pro", "AirPods names without the Find My suffix");
 Check(LinkText.TryPort("47821", out var port) && port == 47821, "a port from a discovery answer");
 Check(!LinkText.TryPort("0", out _) && !LinkText.TryPort("65536", out _) && !LinkText.TryPort("-1", out _) && !LinkText.TryPort("99999999999999999999", out _) && !LinkText.TryPort("x", out _), "bad ports are refused, not thrown");

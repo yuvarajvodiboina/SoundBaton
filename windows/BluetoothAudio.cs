@@ -107,13 +107,15 @@ internal static class BluetoothAudio
         return d;
     }
 
-    public static List<BtAudioEndpoint> ListEndpoints()
+    public static List<BtAudioEndpoint> ListEndpoints() => ListEndpoints(DeviceState.Active | DeviceState.Unplugged);
+
+    private static List<BtAudioEndpoint> ListEndpoints(uint states)
     {
         var result = new List<BtAudioEndpoint>();
         var enumerator = NewEnumerator();
         try
         {
-            if (enumerator.EnumAudioEndpoints(EDataFlow.eRender, DeviceState.Active | DeviceState.Unplugged, out var collection) != 0)
+            if (enumerator.EnumAudioEndpoints(EDataFlow.eRender, states, out var collection) != 0)
                 return result;
             collection.GetCount(out var count);
             for (uint i = 0; i < count; i++)
@@ -190,6 +192,31 @@ internal static class BluetoothAudio
         return all.FirstOrDefault(e => !e.IsHandsFree) ?? all.FirstOrDefault();
     }
 
+    /// <summary>
+    /// Both halves of the headset: stereo sound (A2DP) first, then hands-free (the mic, HFP).
+    /// Windows' own Connect button asks for both at once and connects in about a second. Asking
+    /// for stereo alone, Windows (since a Bluetooth update in Dec 2026) waited about 20 s for the
+    /// hands-free half before it finished: every switch to the PC took 23 s.
+    /// (Not-present endpoints too: the hands-free one can be listed that way while disconnected.)
+    /// </summary>
+    public static List<BtAudioEndpoint> Parts(BtAudioEndpoint main) =>
+        ListEndpoints(DeviceState.Active | DeviceState.Unplugged | DeviceState.NotPresent).Where(e => LinkText.SameHeadset(e.DeviceName, main.DeviceName))
+            .GroupBy(e => e.FilterId, StringComparer.OrdinalIgnoreCase).Select(g => g.First())
+            .OrderBy(e => e.IsHandsFree).ToList();
+
+    private static bool _saidNoHandsFree;
+
+    /// <summary>Connect or disconnect every half of the headset; true when at least one request went through.</summary>
+    public static bool SendToAllParts(BtAudioEndpoint main, bool connect)
+    {
+        var parts = Parts(main);
+        if (parts.Count == 0) parts.Add(main);
+        if (!parts.Any(p => p.IsHandsFree) && !_saidNoHandsFree) { _saidNoHandsFree = true; Log.Write($"'{main.DeviceName}': no hands-free half found, asking for stereo only"); }
+        bool any = false;
+        foreach (var p in parts) any |= SendConnectRequest(p, connect);
+        return any;
+    }
+
     /// <summary>Ask the Bluetooth driver to connect (true) or disconnect (false) the headset.</summary>
     public static bool SendConnectRequest(BtAudioEndpoint endpoint, bool connect)
     {
@@ -213,7 +240,7 @@ internal static class BluetoothAudio
                         Flags = KSPROPERTY_TYPE_GET,
                     };
                     hr = ks.KsProperty(ref prop, (uint)Marshal.SizeOf<KsProperty>(), IntPtr.Zero, 0, out _);
-                    Log.Write($"{(connect ? "connect" : "disconnect")} request to '{endpoint.DeviceName}' -> 0x{hr:X8}");
+                    Log.Write($"{(connect ? "connect" : "disconnect")} request to '{endpoint.DeviceName}'{(endpoint.IsHandsFree ? " (hands-free)" : "")} -> 0x{hr:X8}");
                     return hr >= 0;
                 }
                 finally { Marshal.ReleaseComObject(ks); }
@@ -230,7 +257,7 @@ internal static class BluetoothAudio
     {
         var ep = Find(namePattern);
         if (ep == null) { Log.Write($"No Bluetooth audio device matches '{namePattern}'"); return false; }
-        if (!ep.IsConnected && !SendConnectRequest(ep, true)) return false;
+        if (!ep.IsConnected && !SendToAllParts(ep, true)) return false;
 
         var deadline = DateTime.UtcNow + timeout;
         var nextNudge = DateTime.UtcNow + NudgeEvery;
@@ -250,7 +277,7 @@ internal static class BluetoothAudio
             {
                 nextNudge = DateTime.UtcNow + NudgeEvery;
                 Log.Write("not connected yet -> asking again");
-                SendConnectRequest(now, true);
+                SendToAllParts(now, true);
             }
             Thread.Sleep(120);
         }
@@ -273,7 +300,7 @@ internal static class BluetoothAudio
     public static bool Disconnect(string namePattern)
     {
         var ep = Find(namePattern);
-        return ep != null && SendConnectRequest(ep, false);
+        return ep != null && SendToAllParts(ep, false);
     }
 
     public static void SetDefault(string endpointId)
