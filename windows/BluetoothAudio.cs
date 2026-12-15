@@ -288,7 +288,13 @@ internal static class BluetoothAudio
         if (parts.Count == 0) parts.Add(main);
         if (!parts.Any(p => p.IsHandsFree) && !_saidNoHandsFree) { _saidNoHandsFree = true; Log.Write($"'{main.DeviceName}': no hands-free half found, asking for stereo only"); }
         bool any = false;
-        foreach (var p in parts) any |= SendConnectRequest(p, connect);
+        foreach (var p in parts)
+        {
+            bool ok = SendConnectRequest(p, connect);
+            any |= ok;
+            // A remembered hands-free driver that no longer works (re-paired AirPods): forget it.
+            if (!ok && p.IsHandsFree && p.EndpointId == "") HandsFreeSeen?.Invoke(main.DeviceName, "");
+        }
         return any;
     }
 

@@ -78,9 +78,11 @@ internal sealed class Engine : IDisposable
         BluetoothAudio.HandsFreeFilterFor = name => _s.HandsFreeFilters.TryGetValue(name, out var f) ? f : null;
         BluetoothAudio.HandsFreeSeen = (name, filter) =>
         {
-            if (_s.HandsFreeFilters.TryGetValue(name, out var f) && f == filter) return;
-            _s.HandsFreeFilters[name] = filter; _s.Save();
-            Log.Write($"'{name}': remembered its hands-free half for the next connect");
+            if (_s.HandsFreeFilters.TryGetValue(name, out var f) ? f == filter : filter == "") return;
+            if (filter == "") _s.HandsFreeFilters.Remove(name); else _s.HandsFreeFilters[name] = filter;
+            _s.Save();
+            Log.Write(filter == "" ? $"'{name}': its remembered hands-free half didn't work, forgot it"
+                : $"'{name}': remembered its hands-free half for the next connect ({filter})");
         };
         if (!string.IsNullOrEmpty(_s.PendingUnmute))
         {
