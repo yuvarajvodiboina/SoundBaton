@@ -334,7 +334,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         get { defaults.object(forKey: "switchNotices") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "switchNotices"); model.switchNotices = newValue }
     }
-    private var lastFailNotice = Date.distantPast
+    private var failNoticeShown = false
     private var lowWarned: [String: Bool] = [:]
     private var updater: Updater?
     private var lastBatteryCheck = Date.distantPast
@@ -766,10 +766,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 if !ok { Log.write("connect failed") }
                 if ok, reason.hasSuffix("started playing") {
                     self.notice("AirPods switched to this Mac for \(reason.replacingOccurrences(of: " started playing", with: "")).")
-                } else if !ok, reason != Self.lockReason, Date().timeIntervalSince(self.lastFailNotice) > 120 {
-                    // (Not for the lock's own retries: with the AirPods in their case those fail
-                    // all day, and a notice every 2 minutes would be spam.)
-                    self.lastFailNotice = Date()
+                }
+                if ok { self.failNoticeShown = false }
+                else if reason != Self.lockReason, !self.failNoticeShown {
+                    // Once, until a switch works again: while another device keeps the AirPods,
+                    // every sound would fail the same way. (Never for the lock's own retries.)
+                    self.failNoticeShown = true
                     self.notice("Couldn't switch the AirPods to this Mac. Are they in the case, or busy with another device?")
                 }
                 self.refreshModel()
