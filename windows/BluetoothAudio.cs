@@ -223,6 +223,8 @@ internal static class BluetoothAudio
         finally { Marshal.ReleaseComObject(enumerator); }
     }
 
+    private static readonly TimeSpan NudgeEvery = TimeSpan.FromSeconds(10);
+
     /// <summary>Connects and waits until Windows reports the endpoint active (or the timeout passes).</summary>
     public static bool ConnectAndWait(string namePattern, TimeSpan timeout, bool makeDefault, Func<bool>? keepGoing = null)
     {
@@ -231,7 +233,7 @@ internal static class BluetoothAudio
         if (!ep.IsConnected && !SendConnectRequest(ep, true)) return false;
 
         var deadline = DateTime.UtcNow + timeout;
-        var nextNudge = DateTime.UtcNow.AddSeconds(3);
+        var nextNudge = DateTime.UtcNow + NudgeEvery;
         while (DateTime.UtcNow < deadline)
         {
             if (keepGoing?.Invoke() == false) { Log.Write("connect stopped: no longer wanted"); return false; }
@@ -241,11 +243,13 @@ internal static class BluetoothAudio
                 if (makeDefault) SetDefault(now.EndpointId);
                 return true;
             }
-            // A connect request is "one shot": if the AirPods were still busy with the other computer
-            // when it arrived, Windows can sit idle for 10+ s. Asking again every 3 s gets them sooner.
+            // Ask again only if nothing happened for a good while. A new request starts Windows'
+            // attempt over: asking every 3 s kept a connect that needs 4-7 s from ever finishing,
+            // and every switch took 23 s (it only got through once the asking stopped).
             if (DateTime.UtcNow >= nextNudge && now != null)
             {
-                nextNudge = DateTime.UtcNow.AddSeconds(3);
+                nextNudge = DateTime.UtcNow + NudgeEvery;
+                Log.Write("not connected yet -> asking again");
                 SendConnectRequest(now, true);
             }
             Thread.Sleep(120);

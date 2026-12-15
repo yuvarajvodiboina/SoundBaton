@@ -319,9 +319,10 @@ internal sealed class Engine : IDisposable
             try
             {
                 // Ask the Mac to pause and let go first, so Windows doesn't have to fight for them.
-                if (_link?.Send("WANT") == true) Thread.Sleep(400);
+                if (_link?.Send("WANT") == true) { Log.Write("asked the Mac to let go"); Thread.Sleep(400); }
                 Func<bool>? keepGoing = forLock ? () => LockTo == "pc" : null;
-                bool ok = BluetoothAudio.ConnectAndWait(_s.DeviceName, TimeSpan.FromSeconds(20), _s.MakeDefault, keepGoing);
+                // Requests at 0, 10 and 20 s, then 8 s more for a late finish.
+                bool ok = BluetoothAudio.ConnectAndWait(_s.DeviceName, TimeSpan.FromSeconds(24), _s.MakeDefault, keepGoing);
                 if (!ok && keepGoing?.Invoke() == false) return;   // you changed your mind: no failure notice
                 if (!ok && !auto)
                 {
