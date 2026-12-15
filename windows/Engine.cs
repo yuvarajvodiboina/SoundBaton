@@ -75,6 +75,13 @@ internal sealed class Engine : IDisposable
     public Engine(Settings settings)
     {
         _s = settings;
+        BluetoothAudio.HandsFreeFilterFor = name => _s.HandsFreeFilters.TryGetValue(name, out var f) ? f : null;
+        BluetoothAudio.HandsFreeSeen = (name, filter) =>
+        {
+            if (_s.HandsFreeFilters.TryGetValue(name, out var f) && f == filter) return;
+            _s.HandsFreeFilters[name] = filter; _s.Save();
+            Log.Write($"'{name}': remembered its hands-free half for the next connect");
+        };
         if (!string.IsNullOrEmpty(_s.PendingUnmute))
         {
             // Closed mid-switch last time: give the speakers their sound back.
@@ -138,6 +145,9 @@ internal sealed class Engine : IDisposable
                 {
                     Endpoint = ep;
                     Log.Write($"device state: {ep?.ToString() ?? "not found"}");
+                    // Connected: note its hands-free half while Windows lists it (it comes up a moment after stereo).
+                    if (ep is { IsConnected: true } up)
+                        Task.Delay(4000).ContinueWith(_ => { try { BluetoothAudio.Parts(up); } catch (Exception ex) { Log.Write($"hands-free lookup: {ex.Message}"); } });
                     if (was && ep?.IsConnected != true)
                     {
                         // AirPods left this PC (another device took them, or they went in the case).

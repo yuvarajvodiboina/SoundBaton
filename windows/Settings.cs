@@ -31,6 +31,9 @@ internal sealed class Settings
     /// <summary>The output Windows fell back to when the AirPods left: counts as the PC's speakers,
     /// even if it's a headset dongle (it stays "present" with the headset switched off).</summary>
     public string FallbackOutput { get; set; } = "";
+    /// <summary>Headset name -> its hands-free (mic) driver, remembered while it was connected:
+    /// Windows doesn't list it while it's disconnected, which is when connecting needs it.</summary>
+    public Dictionary<string, string> HandsFreeFilters { get; set; } = new();
 
     /// <summary>Make the AirPods the default output after connecting.</summary>
     public bool MakeDefault { get; set; } = true;

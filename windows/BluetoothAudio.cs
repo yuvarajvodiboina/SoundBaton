@@ -199,10 +199,22 @@ internal static class BluetoothAudio
     /// hands-free half before it finished: every switch to the PC took 23 s.
     /// (Not-present endpoints too: the hands-free one can be listed that way while disconnected.)
     /// </summary>
-    public static List<BtAudioEndpoint> Parts(BtAudioEndpoint main) =>
-        ListEndpoints(DeviceState.Active | DeviceState.Unplugged | DeviceState.NotPresent).Where(e => LinkText.SameHeadset(e.DeviceName, main.DeviceName))
+    public static List<BtAudioEndpoint> Parts(BtAudioEndpoint main)
+    {
+        var parts = ListEndpoints(DeviceState.Active | DeviceState.Unplugged | DeviceState.NotPresent)
+            .Where(e => LinkText.SameHeadset(e.DeviceName, main.DeviceName))
             .GroupBy(e => e.FilterId, StringComparer.OrdinalIgnoreCase).Select(g => g.First())
             .OrderBy(e => e.IsHandsFree).ToList();
+        var hf = parts.FirstOrDefault(e => e.IsHandsFree);
+        if (hf != null) HandsFreeSeen?.Invoke(main.DeviceName, hf.FilterId);
+        else if (HandsFreeFilterFor?.Invoke(main.DeviceName) is { Length: > 0 } known)
+            parts.Add(new BtAudioEndpoint("", main.DeviceName + " Hands-Free", main.DeviceName + " Hands-Free", known, true, false));
+        return parts;
+    }
+
+    /// <summary>Remember / look up a headset's hands-free driver (wired to the settings by the engine).</summary>
+    public static Action<string, string>? HandsFreeSeen;
+    public static Func<string, string?>? HandsFreeFilterFor;
 
     private static bool _saidNoHandsFree;
 
