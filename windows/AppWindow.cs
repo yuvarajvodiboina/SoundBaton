@@ -178,7 +178,7 @@ internal sealed class AppWindow : Window
         // lock
         page.Children.Add(SectionHeader("Keep AirPods on"));
         var seg = new Segmented(("off", "Automatic"), ("pc", "This PC"), ("mac", "Mac"));
-        seg.Picked += v => { _engine.SetLock(v); _refresh(); };
+        seg.Picked += v => { _engine.SetLock(v, "Home page"); _refresh(); };
         var lockHint = Caption("");
         lockHint.Margin = new Thickness(0, 10, 0, 0);
         var lockStack = new StackPanel(); lockStack.Children.Add(seg); lockStack.Children.Add(lockHint);

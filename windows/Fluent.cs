@@ -297,6 +297,7 @@ internal sealed class Segmented : Border
     private readonly TranslateTransform _slide = new();
     private readonly UniformGrid _grid = new() { Rows = 1 };
     private string? _selected;
+    private Border? _pressed;
     public event Action<string>? Picked;
 
     public Segmented(params (string value, string label)[] items)
@@ -313,7 +314,18 @@ internal sealed class Segmented : Border
             var text = Fluent.T(label, 14);
             text.HorizontalAlignment = HorizontalAlignment.Center;
             var box = new Border { CornerRadius = new CornerRadius(4), Padding = new Thickness(12, 6, 12, 7), Child = text, Cursor = Cursors.Hand, Background = Brushes.Transparent };
-            box.MouseLeftButtonUp += (_, _) => Picked?.Invoke(value);
+            // A pick is a press AND a release on the same choice. Release alone isn't enough: when
+            // the page above changes height (the AirPods leave), the row moves under a click that
+            // began elsewhere, and its release picked whatever ended up under the pointer.
+            box.MouseLeftButtonDown += (_, e) => { _pressed = box; box.CaptureMouse(); e.Handled = true; };
+            box.MouseLeftButtonUp += (_, e) =>
+            {
+                var at = e.GetPosition(box);
+                bool mine = _pressed == box && at.X >= 0 && at.Y >= 0 && at.X <= box.ActualWidth && at.Y <= box.ActualHeight;
+                _pressed = null; box.ReleaseMouseCapture();
+                if (mine) { e.Handled = true; Picked?.Invoke(value); }
+            };
+            box.LostMouseCapture += (_, _) => { if (_pressed == box) _pressed = null; };
             _items.Add((value, box, text));
             _grid.Children.Add(box);
         }

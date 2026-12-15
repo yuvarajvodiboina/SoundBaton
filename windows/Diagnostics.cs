@@ -8,7 +8,7 @@ internal static class Diagnostics
         // Every line also goes to the log, so "Save diagnostics" carries the last check.
         var show = output;
         output = line => { show(line); Log.Write($"check: {line.TrimEnd()}"); };
-        output($"SoundBaton {typeof(Program).Assembly.GetName().Version}   Windows {Environment.OSVersion.Version}");
+        output($"SoundBaton {Log.FileVersion}   Windows {Environment.OSVersion.Version}");
         output($"Headphones setting: '{s.DeviceName}'");
         output("");
 

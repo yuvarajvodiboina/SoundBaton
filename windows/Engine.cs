@@ -91,7 +91,7 @@ internal sealed class Engine : IDisposable
         _link.TakeReceived += () =>
         {
             Log.Write("The Mac sent the AirPods here");
-            if (LockTo != "off") SetLock("off");
+            if (LockTo != "off") SetLock("off", "the Mac sent them");
             LastTriggerApp = "";
             RunConnect(why: "the Mac sent them");
         };
@@ -386,7 +386,7 @@ internal sealed class Engine : IDisposable
     public void SendToMac()
     {
         if (!Connected || !_link.Connected) return;
-        if (LockTo != "off") SetLock("off");
+        if (LockTo != "off") SetLock("off", "Send to Mac");
         Log.Write("You sent the AirPods to the Mac");
         _attemptedRun = _soundStart;            // the sound playing now must not pull them back
         _skipPauseCheckUntil = DateTime.UtcNow + TimeSpan.FromSeconds(5);
@@ -408,7 +408,7 @@ internal sealed class Engine : IDisposable
     public void Toggle(string? how = "Connect button")
     {
         // Doing it by hand beats the lock (otherwise the lock would undo it a moment later).
-        if (LockTo != "off") SetLock("off");
+        if (LockTo != "off") SetLock("off", how ?? "Ctrl+Alt+A");
         if (how != null) Log.Write($"{how}: {(Connected ? "disconnecting" : "connecting")}");
         if (Connected) RunDisconnect(); else RunConnect();
     }
@@ -421,11 +421,12 @@ internal sealed class Engine : IDisposable
     private static string LockName(string v) => v == "pc" ? "this PC" : v == "mac" ? "the Mac" : "automatic";
 
     /// <summary>You picked a lock here: save it, tell the Mac, act on it now.</summary>
-    public void SetLock(string v)
+    /// <param name="how">What set it, for the log.</param>
+    public void SetLock(string v, string how)
     {
         if (!IsLockValue(v) || v == LockTo) return;
         _s.LockTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        ApplyLock(v, "here");
+        ApplyLock(v, $"here, {how}");
         _link?.Send(string.Create(CultureInfo.InvariantCulture, $"LOCK {v} {_s.LockTime}"));
     }
 

@@ -48,7 +48,7 @@ internal sealed class TrayApp : ApplicationContext
         if (_engine.BleError != null)
             _tray.ShowBalloonTip(5000, "SoundBaton", "Bluetooth LE isn't available, so the battery display is off. Switching still works.", ToolTipIcon.Warning);
 
-        Log.Write($"SoundBaton {typeof(TrayApp).Assembly.GetName().Version} started from {Environment.ProcessPath}. Device pattern '{_s.DeviceName}'.");
+        Log.Write($"SoundBaton {Log.FileVersion} started from {Environment.ProcessPath}. Device pattern '{_s.DeviceName}'.");
         Listen(Installer.QuitEventName, () => ExitThread());
         Listen(Installer.UnlinkQuitEventName, () =>
         {
@@ -141,7 +141,7 @@ internal sealed class TrayApp : ApplicationContext
 
         var lockMenu = new ToolStripMenuItem("Keep AirPods on");
         foreach (var (v, t) in new[] { ("off", "Automatic (last to play)"), ("pc", "This PC"), ("mac", "Mac") })
-            lockMenu.DropDownItems.Add(new ToolStripMenuItem(t, null, (_, _) => _engine!.SetLock(v)) { Checked = _engine?.LockTo == v });
+            lockMenu.DropDownItems.Add(new ToolStripMenuItem(t, null, (_, _) => _engine!.SetLock(v, "tray menu")) { Checked = _engine?.LockTo == v });
         _menu.Items.Add(lockMenu);
         _menu.Items.Add(Toggle("Switch to this PC when it plays sound", _s.AutoSwitch, v => _s.AutoSwitch = v));
 

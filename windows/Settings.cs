@@ -202,6 +202,17 @@ internal static class Log
     private static readonly object Lock = new();
     public static string FilePath => Path.Combine(Settings.Folder, "log.txt");
 
+    /// <summary>The exe's file version, which carries the build number (e.g. 2.7.0.34).</summary>
+    public static string FileVersion
+    {
+        get
+        {
+            try { if (Environment.ProcessPath is { } p && System.Diagnostics.FileVersionInfo.GetVersionInfo(p).FileVersion is { Length: > 0 } v) return v; }
+            catch { }
+            return typeof(Log).Assembly.GetName().Version?.ToString() ?? "?";
+        }
+    }
+
     public static void Write(string message)
     {
         try
