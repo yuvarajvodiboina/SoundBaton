@@ -435,6 +435,9 @@ internal sealed class Engine : IDisposable
         _s.LockTo = v;
         _s.Save();
         _lockRetryAt = DateTime.MinValue;   // act on it at the next tick
+        // Sound already playing doesn't move them when the lock changes: turning it off leaves
+        // the AirPods where they are until something new starts playing.
+        _attemptedRun = _soundStart;
         Log.Write($"Lock: {(v == "off" ? "off (automatic switching)" : $"AirPods stay on {LockName(v)}")} (set on {from})");
         StateChanged?.Invoke();
     }

@@ -1029,6 +1029,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private func applyLock(_ v: String, from: String) {
         lockTo = v
         lockRetryAt = Date()            // act on it at the next tick
+        // Sound already playing doesn't move them when the lock changes: turning it off leaves
+        // the AirPods where they are until something new starts playing.
+        attemptedRun = runStart
         Log.write("Lock: \(v == "off" ? "off (automatic switching)" : "AirPods stay on \(lockName(v))") (set on \(from))")
         model.lastEvent = v == "off" ? "Automatic switching" : "AirPods locked to \(lockName(v))"
     }
