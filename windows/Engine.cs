@@ -252,6 +252,11 @@ internal sealed class Engine : IDisposable
                 // "Whoever starts playing last wins": only a run of sound that began AFTER the AirPods
                 // left this PC triggers a switch, and only once per run. This prevents ping-pong when
                 // two computers play at the same time.
+                if (sound && _soundStart <= _settleUntil && _soundStart > _lostAt && _soundStart != _attemptedRun)
+                {
+                    _attemptedRun = _soundStart;
+                    Log.Write($"{_soundApp ?? "PC"} sound (level {level:F3}) right after letting go -> ignored, not taking the AirPods back");
+                }
                 bool freshRun = _soundStart > _lostAt && _soundStart > _settleUntil && _soundStart != _attemptedRun;
                 bool sustained = sound && freshRun && now - _soundStart >= TimeSpan.FromSeconds(_s.SwitchDelaySeconds);
                 bool nearbyOk = !_s.RequireNearby || _ble.Error != null || now - _lastBleSeen < TimeSpan.FromMinutes(2);
@@ -638,9 +643,9 @@ internal sealed class Engine : IDisposable
     /// <summary>
     /// Letting go can stall Windows' sound for a while (its disconnect call took 10 s); when it
     /// comes back it looks like sound that just started, and the PC took the AirPods straight back
-    /// from the Mac. Sound that starts within 6 s of letting go doesn't count.
+    /// from the Mac. Sound that starts within 8 s of the disconnect calls returning doesn't count.
     /// </summary>
-    private void SettleAfterRelease() => _settleUntil = DateTime.UtcNow + TimeSpan.FromSeconds(6);
+    private void SettleAfterRelease() => _settleUntil = DateTime.UtcNow + TimeSpan.FromSeconds(8);
 
     public string MacLinkStatus => _link.Status;
 
