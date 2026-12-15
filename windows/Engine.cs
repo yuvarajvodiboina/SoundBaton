@@ -245,17 +245,16 @@ internal sealed class Engine : IDisposable
                 // Listening on other headphones (a Razer headset, wired earphones…)? Then this sound
                 // isn't for the AirPods: leave it alone, and never mute it.
                 var output = sustained ? BluetoothAudio.DefaultOutput() : null;
-                // The output Windows fell back to (often a USB headset dongle, which stays "present"
-                // with the headset off) only gives way to the AirPods while you're wearing them
-                // near the PC. Wearing your headset for a game, the AirPods aren't in your ears.
+                // Your own headset only gives way while you're wearing the AirPods near the PC (a USB
+                // headset dongle stays "present" with the headset off). Gaming on the headset, the
+                // AirPods aren't in your ears.
                 bool wearingAirPods = now - _wornNearAt < TimeSpan.FromSeconds(60);
-                bool otherHeadphones = output is { Worn: true } o
-                    && !o.Name.Contains(_s.DeviceName, StringComparison.OrdinalIgnoreCase)
-                    && !(o.Name == _s.FallbackOutput && wearingAirPods);
+                bool otherHeadphones = output is { } o
+                    && SwitchRule.HeadsetKeepsSound(o.Worn, o.Name, _s.DeviceName, _ble.Error == null, wearingAirPods, _s.FallbackOutput);
                 if (otherHeadphones && sustained && freshRun && _attemptedRun != _soundStart)
                 {
                     _attemptedRun = _soundStart;          // once per run of sound
-                    Log.Write($"{_soundApp ?? "PC"} playing on {output!.Value.Name} (your own headset or device, not the PC's speakers) -> not taking the AirPods");
+                    Log.Write($"{_soundApp ?? "PC"} playing on {output!.Value.Name} (your own headset or device, not the PC's speakers) -> not taking the AirPods (put them in your ears and it will)");
                 }
                 // Ignored app (emulators, VMs, or ones you chose): never switches.
                 bool ignored = sustained && Ignored(_soundApp);

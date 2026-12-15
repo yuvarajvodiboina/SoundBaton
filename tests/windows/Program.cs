@@ -86,6 +86,13 @@ var stranger = PodBroadcast.Parse(Bytes("07-19-01-27-20-20-F8-8F-11-00-04"), -70
 Check(stranger != null && !stranger.Trusted, "broadcast: a weak signal (someone else's AirPods) isn't trusted for battery");
 var ownPair = PodBroadcast.Parse(Bytes("07-19-01-27-20-35-AA-B7-31-00-04"), -40);
 Check(ownPair is { Trusted: true, Left: 100, Right: 100, Case: 70 }, "broadcast: your own pair, lid open: 100/100, case 70%");
+// Your own headset keeps its sound unless you're wearing the AirPods (nobody wears both).
+const string razer = "Speakers (Razer Barracuda X 2.4)";
+Check(SwitchRule.HeadsetKeepsSound(true, razer, "AirPods", true, false, ""), "headset: gaming on it, AirPods not worn -> not taken");
+Check(!SwitchRule.HeadsetKeepsSound(true, razer, "AirPods", true, true, ""), "headset: AirPods in your ears -> taken, even the first time");
+Check(!SwitchRule.HeadsetKeepsSound(false, "Speakers (Realtek(R) Audio)", "AirPods", true, false, ""), "PC speakers never keep the sound");
+Check(!SwitchRule.HeadsetKeepsSound(true, "Headphones (Sam's AirPods)", "AirPods", true, false, ""), "the AirPods themselves aren't another headset");
+Check(SwitchRule.HeadsetKeepsSound(true, razer, "AirPods", false, false, "") && !SwitchRule.HeadsetKeepsSound(true, razer, "AirPods", false, false, razer), "no Bluetooth LE: only the fallback output gives way");
 Check(LinkText.ShowName("Sam's AirPods - Find My") == "Sam's AirPods" && LinkText.ShowName("AirPods Pro") == "AirPods Pro", "AirPods names without the Find My suffix");
 Check(LinkText.TryPort("47821", out var port) && port == 47821, "a port from a discovery answer");
 Check(!LinkText.TryPort("0", out _) && !LinkText.TryPort("65536", out _) && !LinkText.TryPort("-1", out _) && !LinkText.TryPort("99999999999999999999", out _) && !LinkText.TryPort("x", out _), "bad ports are refused, not thrown");

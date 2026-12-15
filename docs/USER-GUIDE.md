@@ -103,8 +103,8 @@ Mac: **Switching** and **Windows PC** pages. Windows: **Settings** and **Mac lin
 | Show battery when the case opens (Windows) | A small card above the clock |
 | Start with Windows / Open at login | Starts SoundBaton when you sign in |
 
-On Windows, a USB or wired headset of your own is never taken over or muted: SoundBaton only
-switches between the AirPods and the PC speakers.
+On Windows, a USB or wired headset of your own is left alone and never muted. Only when you're
+wearing the AirPods near the PC does its sound move to them (nobody wears both at once).
 
 ## 4. Updates
 

@@ -16,6 +16,7 @@
     <Compile Include="../../windows/LinkText.cs" />
     <Compile Include="../../windows/ReleaseCheck.cs" />
     <Compile Include="../../windows/PodBroadcast.cs" />
+    <Compile Include="../../windows/SwitchRule.cs" />
     <None Include="../fixtures/**" LinkBase="fixtures" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
