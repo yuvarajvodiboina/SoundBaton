@@ -357,7 +357,7 @@ internal sealed class Engine : IDisposable
                 {
                     ConnectProblem = "";
                     Log.Write($"connected in {(DateTime.UtcNow - started).TotalSeconds:F1} s");
-                    if (auto && _s.SwitchNotices) Notify?.Invoke($"AirPods switched to this PC{(string.IsNullOrEmpty(LastTriggerApp) ? "" : $" for {LastTriggerApp}")}.");
+                    if (auto && _s.SwitchNotices) Notify?.Invoke($"AirPods switched to this PC{(string.IsNullOrEmpty(LastTriggerApp) ? "" : $" for {LinkText.AppName(LastTriggerApp)}")}.");
                 }
             }
             catch (Exception ex) { Log.Write($"connect error: {ex}"); }

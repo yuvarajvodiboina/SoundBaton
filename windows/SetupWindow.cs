@@ -276,7 +276,7 @@ internal sealed class SetupWindow : Window
     {
         var sp = Header(IcCheck, "You're all set", "SoundBaton runs in the system tray, next to the clock. Click its icon to open it.");
         sp.Children.Add(Feature(IcPlay, "Try it", "Play something on this PC while the AirPods are on your Mac. They come over in a few seconds."));
-        sp.Children.Add(Feature(IcKeyboard, "Shortcut", "Ctrl+Alt+A connects or disconnects at any time."));
+        sp.Children.Add(Feature(IcKeyboard, "Shortcut", "Ctrl+Alt+A sends the AirPods to your Mac, or brings them here."));
         sp.Children.Add(Feature(IcLock, "Lock", "Home › Keep AirPods on, to keep them on one computer."));
         return sp;
     }

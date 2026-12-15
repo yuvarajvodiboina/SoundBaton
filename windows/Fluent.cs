@@ -4,6 +4,9 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -130,7 +133,8 @@ internal static class Fluent
         IcHeadphones = "", IcPhone = "", IcLock = "", IcPause = "", IcPower = "",
         IcBattery = "", IcBluetooth = "", IcKeyboard = "", IcSwitch = "", IcLaptop = "",
         IcCheck = "", IcPlay = "", IcRefresh = "", IcInfo = "", IcCharge = "",
-        IcShield = "", IcClock = "", IcChevron = "", IcDelete = "", IcDoc = "", IcApp = "";
+        IcShield = "", IcClock = "", IcChevron = "", IcDelete = "", IcDoc = "", IcApp = "",
+        IcWarning = "\uE7BA";
 
     // ---- cards ----
 
@@ -221,9 +225,18 @@ internal static class Fluent
             Cursor = Cursors.Hand,
             HorizontalContentAlignment = HorizontalAlignment.Center,
         };
+        AutomationProperties.SetName(b, text);   // screen readers read the label, not just "button"
         b.Click += (_, _) => onClick();
         Motion.Pressable(b);
         return b;
+    }
+
+    /// <summary>Changes a button's label (and what screen readers say for it).</summary>
+    public static void SetLabel(Button b, string text, string? spoken = null)
+    {
+        if (b.Content is StackPanel sp && sp.Children.Count > 1 && sp.Children[1] is TextBlock tb) tb.Text = text;
+        else b.Content = text;
+        AutomationProperties.SetName(b, spoken ?? text);
     }
 
     public static TextBlock Link(string text, Action onClick)
@@ -290,14 +303,68 @@ internal sealed class FluentToggle : StackPanel
 }
 
 /// <summary>A row of mutually exclusive choices (like a segmented control) with a sliding highlight.</summary>
+/// <summary>
+/// A clickable area that is also a real button for the keyboard (Tab, Enter, Space) and for
+/// screen readers and UI Automation (name + Invoke), which a plain Border isn't.
+/// A click is a press AND a release on it.
+/// </summary>
+internal sealed class Pressable : Border
+{
+    public event Action? Invoked;
+    private bool _pressed;
+
+    public Pressable(string name)
+    {
+        Focusable = true;
+        Cursor = Cursors.Hand;
+        AutomationProperties.SetName(this, name);
+    }
+
+    public void Invoke() => Invoked?.Invoke();
+
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        _pressed = true; CaptureMouse(); e.Handled = true;
+    }
+
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        var at = e.GetPosition(this);
+        bool inside = at.X >= 0 && at.Y >= 0 && at.X <= ActualWidth && at.Y <= ActualHeight;
+        bool mine = _pressed && inside;
+        _pressed = false; ReleaseMouseCapture();
+        if (mine) { e.Handled = true; Invoke(); }
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e) { _pressed = false; base.OnLostMouseCapture(e); }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.Key is Key.Enter or Key.Space) { e.Handled = true; Invoke(); }
+        else base.OnKeyDown(e);
+    }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+    private sealed class Peer : FrameworkElementAutomationPeer, IInvokeProvider
+    {
+        public Peer(Pressable owner) : base(owner) { }
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Button;
+        protected override string GetClassNameCore() => "Button";
+        protected override bool IsControlElementCore() => true;
+        protected override bool IsContentElementCore() => true;
+        public override object GetPattern(PatternInterface p) => p == PatternInterface.Invoke ? this : base.GetPattern(p);
+        void IInvokeProvider.Invoke() => ((Pressable)Owner).Invoke();
+    }
+}
+
 internal sealed class Segmented : Border
 {
-    private readonly List<(string value, Border box, TextBlock text)> _items = new();
+    private readonly List<(string value, Pressable box, TextBlock text)> _items = new();
     private readonly Border _thumb = new() { CornerRadius = new CornerRadius(4), HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Hidden };
     private readonly TranslateTransform _slide = new();
     private readonly UniformGrid _grid = new() { Rows = 1 };
     private string? _selected;
-    private Border? _pressed;
     public event Action<string>? Picked;
 
     public Segmented(params (string value, string label)[] items)
@@ -313,19 +380,11 @@ internal sealed class Segmented : Border
         {
             var text = Fluent.T(label, 14);
             text.HorizontalAlignment = HorizontalAlignment.Center;
-            var box = new Border { CornerRadius = new CornerRadius(4), Padding = new Thickness(12, 6, 12, 7), Child = text, Cursor = Cursors.Hand, Background = Brushes.Transparent };
-            // A pick is a press AND a release on the same choice. Release alone isn't enough: when
-            // the page above changes height (the AirPods leave), the row moves under a click that
-            // began elsewhere, and its release picked whatever ended up under the pointer.
-            box.MouseLeftButtonDown += (_, e) => { _pressed = box; box.CaptureMouse(); e.Handled = true; };
-            box.MouseLeftButtonUp += (_, e) =>
-            {
-                var at = e.GetPosition(box);
-                bool mine = _pressed == box && at.X >= 0 && at.Y >= 0 && at.X <= box.ActualWidth && at.Y <= box.ActualHeight;
-                _pressed = null; box.ReleaseMouseCapture();
-                if (mine) { e.Handled = true; Picked?.Invoke(value); }
-            };
-            box.LostMouseCapture += (_, _) => { if (_pressed == box) _pressed = null; };
+            var box = new Pressable(label) { CornerRadius = new CornerRadius(4), Padding = new Thickness(12, 6, 12, 7), Child = text, Background = Brushes.Transparent };
+            // (Pressable: a pick is a press AND a release on the same choice. Release alone isn't
+            // enough: when the page above changes height as the AirPods leave, the row moves under
+            // a click that began elsewhere.)
+            box.Invoked += () => Picked?.Invoke(value);
             _items.Add((value, box, text));
             _grid.Children.Add(box);
         }
@@ -341,9 +400,10 @@ internal sealed class Segmented : Border
         if (_selected == value) return;
         bool first = _selected == null;
         _selected = value;
-        foreach (var (v, _, text) in _items)
+        foreach (var (v, box, text) in _items)
         {
             bool on = v == value;
+            AutomationProperties.SetItemStatus(box, on ? "Selected" : "");
             text.Foreground = on ? Fluent.OnAccent : Fluent.Text;
             text.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
         }

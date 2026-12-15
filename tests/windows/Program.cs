@@ -97,6 +97,9 @@ Check(LinkText.SameHeadset("Sam's AirPods - Find My Hands-Free", "Sam's AirPods 
 Check(LinkText.SameHeadset("@System32\\drivers\\bthhfenum.sys,#2;%1 Hands-Free%0\r\n;(Sam's AirPods - Find My)", "Sam's AirPods - Find My"), "the hands-free name Windows hands out unexpanded");
 Check(!LinkText.SameHeadset("@System32\\drivers\\bthhfenum.sys,#2;%1 Hands-Free%0\r\n;(Sam's AirPods Pro)", "Sam's AirPods"), "an unexpanded name of another headset doesn't match");
 Check(!LinkText.SameHeadset("AirPods Pro", "AirPods") && !LinkText.SameHeadset("AirPods Pro Hands-Free", "AirPods"), "another headset whose name starts the same doesn't");
+Same(LinkText.AppName("chrome"), "Google Chrome", "app name: chrome");
+Same(LinkText.AppName("someplayer.exe"), "Someplayer", "app name: unknown app capitalised");
+Same(LinkText.WithoutName("Linked to Sam's MacBook over Wi-Fi", "Sam's MacBook"), "Linked over Wi-Fi", "status without the Mac's name");
 Check(LinkText.ShowName("Sam's AirPods - Find My") == "Sam's AirPods" && LinkText.ShowName("AirPods Pro") == "AirPods Pro", "AirPods names without the Find My suffix");
 Check(LinkText.TryPort("47821", out var port) && port == 47821, "a port from a discovery answer");
 Check(!LinkText.TryPort("0", out _) && !LinkText.TryPort("65536", out _) && !LinkText.TryPort("-1", out _) && !LinkText.TryPort("99999999999999999999", out _) && !LinkText.TryPort("x", out _), "bad ports are refused, not thrown");

@@ -53,6 +53,25 @@ internal static class LinkText
         || name.Equals(headset + " Hands-Free", StringComparison.OrdinalIgnoreCase)
         || (name.StartsWith('@') && name.TrimEnd().EndsWith(";(" + headset + ")", StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>An app's process name as people know it: "chrome" -> "Google Chrome".</summary>
+    public static string AppName(string? process)
+    {
+        if (string.IsNullOrWhiteSpace(process)) return "";
+        var p = process.Trim();
+        if (p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) p = p[..^4];
+        return p.ToLowerInvariant() switch
+        {
+            "chrome" => "Google Chrome", "msedge" => "Microsoft Edge", "firefox" => "Firefox", "brave" => "Brave",
+            "opera" => "Opera", "spotify" => "Spotify", "vlc" => "VLC", "discord" => "Discord", "teams" or "ms-teams" => "Microsoft Teams",
+            "zoom" => "Zoom", "wmplayer" => "Windows Media Player", "applemusic" => "Apple Music", "netflix" => "Netflix",
+            _ => char.ToUpperInvariant(p[0]) + p[1..],
+        };
+    }
+
+    /// <summary>"Linked to Sam's MacBook over Wi-Fi" -> "Linked over Wi-Fi", for a card that already shows the Mac's name.</summary>
+    public static string WithoutName(string status, string name) =>
+        name.Length == 0 ? status : status.Replace($" to {name}", "").Replace($" {name}", " your Mac");
+
     public static string ShowName(string? n)
     {
         var t = (n ?? "").Trim();

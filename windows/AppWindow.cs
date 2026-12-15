@@ -72,7 +72,7 @@ internal sealed class AppWindow : Window
         Show("home");
     }
 
-    private Border NavItem(string key, string glyph, string text)
+    private Pressable NavItem(string key, string glyph, string text)
     {
         var g = new Grid { Height = 36 };
         var pill = new Border { Width = 3, Height = 16, CornerRadius = new CornerRadius(2), Background = Accent, HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Hidden };
@@ -81,11 +81,11 @@ internal sealed class AppWindow : Window
         sp.Children.Add(Icon(glyph, 16));
         var t = T(text, 14); t.Margin = new Thickness(14, 0, 0, 0); sp.Children.Add(t);
         g.Children.Add(sp);
-        var b = new Border { CornerRadius = new CornerRadius(4), Child = g, Margin = new Thickness(0, 2, 0, 2), Background = Brushes.Transparent, Cursor = Cursors.Hand, Tag = pill };
+        var b = new Pressable(text) { CornerRadius = new CornerRadius(4), Child = g, Margin = new Thickness(0, 2, 0, 2), Tag = pill };
         b.Background = new SolidColorBrush(Colors.Transparent);
         b.MouseEnter += (_, _) => { if (_current != key) Motion.Fill(b, Motion.ColorOf(Subtle), 0.6); };
         b.MouseLeave += (_, _) => { if (_current != key) Motion.Fill(b, Colors.Transparent); };
-        b.MouseLeftButtonUp += (_, _) => Show(key);
+        b.Invoked += () => Show(key);
         _nav.Add((key, b));
         return b;
     }
@@ -161,7 +161,7 @@ internal sealed class AppWindow : Window
         connect.MinWidth = 180;
         buttons.Children.Add(connect);
         var send = Fluent.Button("Send to Mac", () => { _engine.SendToMac(); _refresh(); }, glyph: IcLaptop);
-        send.MinWidth = 160; send.Margin = new Thickness(8, 0, 0, 0);
+        send.MinWidth = 150; send.Margin = new Thickness(8, 0, 0, 0);
         buttons.Children.Add(send);
         info.Children.Add(buttons);
         Grid.SetColumn(info, 1);
@@ -231,11 +231,12 @@ internal sealed class AppWindow : Window
                     : age < TimeSpan.FromSeconds(90) ? $"{where}: live" : $"{where}: updated {(int)age.TotalMinutes} min ago";
             }
 
-            ((TextBlock)((StackPanel)connect.Content).Children[1]).Text =
-                _engine.Busy ? "Working…" : _engine.Connected ? "Disconnect" : loc == "mac" ? "Bring them to this PC" : "Connect to this PC";
+            Fluent.SetLabel(connect, _engine.Busy ? "Working…" : _engine.Connected ? "Disconnect" : loc == "mac" ? "Bring them to this PC" : "Connect to this PC");
             connect.IsEnabled = ep != null && !_engine.Busy;
             send.Visibility = _engine.CanSendToMac ? Visibility.Visible : Visibility.Collapsed;
-            ((TextBlock)((StackPanel)send.Content).Children[1]).Text = $"Send to {_engine.Link.MacName}";
+            // "Send to Mac": the Mac's own name can be long enough to cut the button off.
+            Fluent.SetLabel(send, "Send to Mac", $"Send to {_engine.Link.MacName}");
+            send.ToolTip = $"Send the AirPods to {_engine.Link.MacName}";
 
             strip.Set(loc, _engine.Link.Paired ? _engine.Link.MacName : "Mac", !_engine.Link.Paired || _engine.Link.Connected);
             seg.Select(_engine.LockTo);
@@ -243,7 +244,7 @@ internal sealed class AppWindow : Window
                 : $"They stay on {(_engine.LockTo == "pc" ? "this PC" : _engine.Link.MacName)}, even if the other one plays. iPhone calls still take them and give them back.";
 
             macText.Text = _engine.Link.Paired ? _engine.Link.MacName : "Not linked";
-            macHint.Text = _engine.Link.Paired && !_engine.Link.Connected ? _engine.Link.OfflineHint() : _engine.Link.Status;
+            macHint.Text = _engine.Link.Paired && !_engine.Link.Connected ? _engine.Link.OfflineHint() : LinkText.WithoutName(_engine.Link.Status, _engine.Link.MacName);
         };
         return page;
     }
@@ -265,7 +266,7 @@ internal sealed class AppWindow : Window
         FluentToggle Tog(bool v, Action<bool> set) { var t = new FluentToggle(v); t.Toggled += x => { set(x); _s.Save(); }; return t; }
         page.Children.Add(SettingCard(IcSwitch, "Switch to this PC when it plays sound", "Like Mac ↔ iPhone switching: whoever starts playing last gets them", Tog(_s.AutoSwitch, v => _s.AutoSwitch = v)));
         page.Children.Add(SettingCard(IcPause, "Pause when the AirPods move away", "Instead of carrying on through the PC speakers", Tog(_s.PauseWhenTakenAway, v => _s.PauseWhenTakenAway = v)));
-        page.Children.Add(SettingCard(IcPhone, "Give AirPods to iPhone calls", "Through SoundBaton on your Mac. They come back and playback resumes after the call", Tog(_s.CallHandoff, v => _s.CallHandoff = v)));
+        page.Children.Add(SettingCard(IcPhone, "Give AirPods to iPhone calls", "Through your Mac. They come back when the call ends", Tog(_s.CallHandoff, v => _s.CallHandoff = v)));
         page.Children.Add(SettingCard(IcClock, "Release after 5 minutes of silence", "Makes it easy for your Mac or iPhone to take them", Tog(_s.IdleDisconnectMinutes > 0, v => _s.IdleDisconnectMinutes = v ? 5 : 0)));
 
         page.Children.Add(SettingCard(IcInfo, "Switch notices", "A small notice when the AirPods switch, can't switch, or your Mac is using them", Tog(_s.SwitchNotices, v => _s.SwitchNotices = v)));
@@ -277,11 +278,11 @@ internal sealed class AppWindow : Window
         {
             ignoredList.Children.Clear();
             foreach (var app in _s.IgnoredApps.ToList())
-                ignoredList.Children.Add(SettingCard(IcApp, app, "Its sound never takes the AirPods to this PC",
+                ignoredList.Children.Add(SettingCard(IcApp, LinkText.AppName(app), "Its sound never takes the AirPods to this PC",
                     Fluent.Button("Remove", () => { _engine.SetIgnoredApps(_s.IgnoredApps.Where(x => x != app).ToList()); FillIgnored(); })));
             var last = _engine.LastTriggerApp;
             if (!string.IsNullOrEmpty(last) && !_s.IgnoredApps.Contains(last.ToLowerInvariant()))
-                ignoredList.Children.Add(SettingCard(IcApp, last, "Last app that took the AirPods to this PC",
+                ignoredList.Children.Add(SettingCard(IcApp, LinkText.AppName(last), "Last app that took the AirPods to this PC",
                     Fluent.Button("Ignore", () => { _engine.SetIgnoredApps(_s.IgnoredApps.Append(last).ToList()); FillIgnored(); })));
             if (ignoredList.Children.Count == 0)
                 ignoredList.Children.Add(CardBox(Caption("None yet. Emulators and virtual machines are always ignored. When an app takes the AirPods that shouldn't, you can ignore it here.")));
@@ -291,8 +292,8 @@ internal sealed class AppWindow : Window
 
         page.Children.Add(SectionHeader("This PC"));
         page.Children.Add(SettingCard(IcBattery, "Show battery when the case opens", "A card pops up above the clock", Tog(_s.BatteryPopup, v => _s.BatteryPopup = v)));
-        page.Children.Add(SettingCard(IcBattery, "Low battery notice", "When an AirPod drops to 10%", Tog(_s.LowBatteryAlert, v => _s.LowBatteryAlert = v)));
-        page.Children.Add(SettingCard(IcKeyboard, "Ctrl+Alt+A switches the AirPods", "Sends them to your Mac when they're here, otherwise connects them. Works from any app", Tog(_s.Hotkey, v => { _s.Hotkey = v; _setHotkey(v); })));
+        page.Children.Add(SettingCard(IcWarning, "Low battery notice", "When an AirPod drops to 10%", Tog(_s.LowBatteryAlert, v => _s.LowBatteryAlert = v)));
+        page.Children.Add(SettingCard(IcKeyboard, "Ctrl+Alt+A switches the AirPods", "From any app: sends them to your Mac, or brings them here", Tog(_s.Hotkey, v => { _s.Hotkey = v; _setHotkey(v); })));
         var startup = new FluentToggle(Settings.StartWithWindows);
         startup.Toggled += v => { Settings.SetStartWithWindows(v, userChoice: true); _s.StartAtSignIn = v; _s.Save(); };
         page.Children.Add(SettingCard(IcPower, "Start with Windows", "Runs quietly in the system tray", startup));
@@ -355,10 +356,16 @@ internal sealed class AppWindow : Window
         via.Picked += v => { _engine.Link.SetVia(v); ShowVia(); };
         ShowVia();
         var viaCard = SettingCard(IcLink, "Connect over", "", via);
+        // The note goes inside the card, like the one under Keep AirPods on.
+        var viaInner = (Grid)viaCard.Child;
+        viaCard.Child = null;
+        var viaStack = new StackPanel();
+        viaStack.Children.Add(viaInner);
+        viaHint.Margin = new Thickness(44, 8, 0, 0);
+        viaStack.Children.Add(viaHint);
+        viaCard.Child = viaStack;
         viaCard.Margin = new Thickness(0, 20, 0, 0);
         page.Children.Add(viaCard);
-        viaHint.Margin = new Thickness(4, 6, 0, 0);
-        page.Children.Add(viaHint);
 
         var body = new StackPanel { Margin = new Thickness(0, 20, 0, 0) };
         page.Children.Add(body);
@@ -385,7 +392,7 @@ internal sealed class AppWindow : Window
                     if (MessageBox.Show(this, $"Unlink {link.MacName}? You can link again any time.", "SoundBaton", MessageBoxButton.OKCancel) == MessageBoxResult.OK)
                     { link.Forget(); shown = ""; _refresh(); }
                 }, glyph: IcDelete);
-                body.Children.Add(SettingCard(IcLaptop, link.MacName, link.Status, forget));
+                body.Children.Add(SettingCard(IcLaptop, link.MacName, LinkText.WithoutName(link.Status, link.MacName), forget));
             }
             else
             {
@@ -450,10 +457,10 @@ internal sealed class AppWindow : Window
             Grid.SetColumn(sp, 1); g.Children.Add(sp);
             how.Children.Add(g);
         }
-        Item(IcPlay, "Start playing, get the AirPods", "Play something on this PC and the AirPods come over within a few seconds. The Mac pauses. It works the other way too.");
+        Item(IcPlay, "Start playing, get the AirPods", "Play something on this PC and the AirPods come over within a few seconds, and the Mac pauses. Playing on the Mac brings them back.");
         Item(IcLock, "Lock them to one computer", "Home › Keep AirPods on. The other computer won't take them, even if it plays sound.");
         Item(IcPhone, "iPhone calls come first", "When your iPhone rings, the AirPods go to your Mac and iPhone. After the call they come back and what was playing resumes.");
-        Item(IcKeyboard, "Shortcut", "Ctrl+Alt+A connects or disconnects at any time. Doing it by hand turns the lock off.");
+        Item(IcKeyboard, "Shortcut", "Ctrl+Alt+A sends the AirPods to your Mac when they're here, or brings them here. Switching by hand turns Keep AirPods on back to Automatic.");
         page.Children.Add(CardBox(how, new Thickness(20, 20, 20, 6)));
 
         page.Children.Add(SectionHeader("Troubleshooting"));
@@ -461,7 +468,7 @@ internal sealed class AppWindow : Window
         {
             IsReadOnly = true, TextWrapping = TextWrapping.Wrap, FontFamily = Fluent.Font, FontSize = 13, FontWeight = FontWeights.Normal,
             Background = Brushes.Transparent, Foreground = Fluent.TextSecondary, BorderThickness = new Thickness(0), Padding = new Thickness(0),
-            Text = "Run check tests Bluetooth, sound detection and battery reading. Open the AirPods case next to the PC first.",
+            Text = "Run check tests Bluetooth, sound detection and battery reading. Open the AirPods case next to the PC before you run it.",
         };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
         Button? run = null;
@@ -512,7 +519,9 @@ internal sealed class AppWindow : Window
         page.Children.Add(SectionHeader("About"));
         var ver = typeof(AppWindow).Assembly.GetName().Version;
         var about = new StackPanel();
-        about.Children.Add(BodyStrong($"SoundBaton {ver?.Major}.{ver?.Minor}.{ver?.Build}"));
+        // The build number tells test builds apart (release builds carry one too).
+        var build = Version.TryParse(Log.FileVersion, out var fv) && fv.Revision > 0 ? $" (build {fv.Revision})" : "";
+        about.Children.Add(BodyStrong($"SoundBaton {ver?.Major}.{ver?.Minor}.{ver?.Build}{build}"));
         about.Children.Add(Caption("A CodeHorizon product"));
         var where = Caption("Installed in"); where.Margin = new Thickness(0, 8, 0, 0); about.Children.Add(where);
         about.Children.Add(T(Installer.Dir, 13, wrap: true));
