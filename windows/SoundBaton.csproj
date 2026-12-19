@@ -13,7 +13,7 @@
     <AssemblyName>SoundBaton</AssemblyName>
     <RootNamespace>SoundBaton</RootNamespace>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <Version>2.7.0</Version>
+    <Version>2.7.1</Version>
     <!-- Test builds get the CI run number, so two builds of one version can be told apart. -->
     <BuildNumber Condition="'$(BuildNumber)' == ''">0</BuildNumber>
     <FileVersion>$(Version).$(BuildNumber)</FileVersion>

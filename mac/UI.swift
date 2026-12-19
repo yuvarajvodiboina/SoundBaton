@@ -287,7 +287,7 @@ struct MainView: View {
                     .background(Circle().fill(Color.primary.opacity(0.07)))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(model.name).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                    Text(model.location == "mac" ? "On this Mac" : model.location == "pc" ? "On \(model.pcName)" : "Not connected")
+                    Text(model.busy ? "Switching…" : model.location == "mac" ? "On this Mac" : model.location == "pc" ? "On \(model.pcName)" : "Not connected")
                         .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                 }
             }

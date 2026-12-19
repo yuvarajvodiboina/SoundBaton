@@ -2,6 +2,13 @@
 
 Every release of SoundBaton, newest first. Each version is the same for the Mac and Windows apps.
 
+## 2.7.1 (2026-12-19)
+
+- Mac: the sidebar says "Switching…" while the AirPods are moving, like the rest of the window,
+  instead of "Not connected".
+- Release builds of the Mac app are signed with one fixed certificate, so updates keep
+  SoundBaton's Bluetooth and Local Network permissions.
+
 ## 2.7.0 (2026-12-19)
 
 The first public release.
