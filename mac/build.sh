@@ -47,7 +47,10 @@ BUILD_DIR="$HOME/Library/Application Support/SoundBaton-build"
 KC="${SIGNING_KEYCHAIN:-$BUILD_DIR/signing.keychain-db}"
 PW="${SIGNING_PASSWORD:-$(cat "$BUILD_DIR/signing-password" 2>/dev/null || true)}"
 if [ -f "$KC" ] && [ -n "$PW" ] && security unlock-keychain -p "$PW" "$KC" 2>/dev/null; then
-  ID=$(security find-identity -p codesigning "$KC" | awk '/SoundBaton Local Signing/{print $2; exit}')
+  # Releases are signed with "SoundBaton Release Signing" (SIGNING_IDENTITY, from the release workflow).
+  NAME="${SIGNING_IDENTITY:-SoundBaton Local Signing}"
+  ID=$(security find-identity -p codesigning "$KC" | awk -v n="$NAME" 'index($0, "\"" n "\"") {print $2; exit}')
+  [ -n "$ID" ] || { echo "error: no \"$NAME\" certificate in $KC" >&2; exit 1; }
   codesign --force --keychain "$KC" --sign "$ID" "$APP"
 else
   # Ad-hoc signing changes the app's identity every build: macOS then asks again for Keychain,
