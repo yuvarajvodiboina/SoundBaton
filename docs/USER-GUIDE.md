@@ -30,8 +30,10 @@ The AirPods have to be paired with each computer once, the normal way:
 - **Mac:** download `SoundBaton.dmg` from the [latest release](../../../releases/latest), open it
   and drag **SoundBaton** onto **Applications**. Open it from Applications. (Updating by hand? Quit
   SoundBaton first, **About › Quit SoundBaton**, or macOS can't replace it. Updates normally install
-  by themselves.) If macOS says it can't check the app, go to
-  **System Settings › Privacy & Security**, scroll down and choose **Open Anyway**.
+  by themselves.) The first time, macOS says it can't verify the app: click **Done**, go to
+  **System Settings › Privacy & Security**, scroll down to **Security** and click **Open Anyway**,
+  then confirm with your password. Allow **Bluetooth** and **Local Network** when SoundBaton asks.
+  You only do this once; updates keep these permissions.
 - **Windows:** download and run `SoundBaton-Setup.exe` (it has everything it needs built in). If
   SmartScreen says "Windows protected your PC", choose **More info › Run anyway**. Setup installs
   SoundBaton for your user (no admin needed) and adds it to the Start menu and **Settings › Apps**.
@@ -112,8 +114,9 @@ Release builds check for a new version a couple of minutes after starting and th
 They install it when you're not listening to anything, then restart. Every update is checked
 against SoundBaton's signing key before it's installed (see [SECURITY.md](../SECURITY.md)).
 
-Turn this off, or check by hand, under **About › Updates** on the Mac and **Help & about › Updates**
-on Windows. Builds you make yourself from source don't update.
+Turn this off, or check by hand, under **About › Check for updates** on the Mac and
+**Help & about › Updates** on Windows. What changed in each version is in the
+[changelog](../CHANGELOG.md). Builds you make yourself from source don't update.
 
 ## 5. Troubleshooting
 

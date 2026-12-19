@@ -13,25 +13,33 @@
    (`windows/ReleaseCheck.cs` and `mac/Updater.swift`); if you ever change keys, update both, and
    older installs will stop accepting updates.
 
-2. Self-updating downloads from `https://github.com/<owner>/<repo>/releases/latest/download/`,
+2. Make the Mac signing certificate (once; keep it, or Mac updates ask for permissions again):
+   a self-signed code-signing certificate named **SoundBaton Release Signing**, exported as a
+   `.p12`. Put it, base64-encoded, in the secret **MAC_SIGNING_P12** and its password in
+   **MAC_SIGNING_P12_PASSWORD**. The release workflow refuses to publish a Mac app not signed with it.
+
+3. Self-updating downloads from `https://github.com/<owner>/<repo>/releases/latest/download/`,
    which only works when the repository is **public**. While it's private, people update by
    downloading the new release by hand.
 
-3. When the repository goes public, turn on **Settings › Code security › Private vulnerability
+4. When the repository goes public, turn on **Settings › Code security › Private vulnerability
    reporting** so the link in [SECURITY.md](../SECURITY.md) works.
 
 ## Making a release
 
-1. Bump the version in `windows/SoundBaton.csproj` and the default in `mac/build.sh` (the release
+1. Add a `## <version> (<date>)` section to [CHANGELOG.md](../CHANGELOG.md): it becomes the
+   release notes, followed by the download and install steps (`tools/release-notes.sh`). The
+   release fails if the section is missing.
+2. Bump the version in `windows/SoundBaton.csproj` and the default in `mac/build.sh` (the release
    workflow overrides both from the tag anyway).
-2. Commit, then tag and push:
+3. Commit, then tag and push:
 
    ```bash
    git tag v2.6.1
    git push origin v2.6.1
    ```
 
-3. The **Release** workflow builds both apps, writes and signs `latest.json`, and publishes the
+4. The **Release** workflow builds both apps, writes and signs `latest.json`, and publishes the
    release with `SoundBaton-Setup.exe` and `SoundBaton.dmg` (what people install from),
    `SoundBaton.exe` and `SoundBaton-mac.zip` (what the apps update from), `latest.json` and
    `latest.json.sig`.

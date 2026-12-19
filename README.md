@@ -28,29 +28,57 @@ your iPhone and Mac.
 
 ## Install
 
-Download the latest release:
+Download from the **[latest release](https://github.com/yuvarajvodiboina/SoundBaton/releases/latest)**
+(or [soundbaton.com](https://soundbaton.com/#download)). What changed in each version is in the
+[changelog](CHANGELOG.md).
 
-| | File | Needs |
+| | Download | Needs |
 |---|---|---|
-| Windows | `SoundBaton-Setup.exe` | Windows 10 (1809) or 11, x64. Nothing else to install: .NET is built in |
-| Mac | `SoundBaton.dmg` | macOS 26 or later |
+| Mac | [`SoundBaton.dmg`](https://github.com/yuvarajvodiboina/SoundBaton/releases/latest/download/SoundBaton.dmg) | macOS 26 or later |
+| Windows | [`SoundBaton-Setup.exe`](https://github.com/yuvarajvodiboina/SoundBaton/releases/latest/download/SoundBaton-Setup.exe) | Windows 10 (1809) or 11, x64. Nothing else to install: .NET is built in |
 
-**Windows:** run `SoundBaton-Setup.exe`. It installs SoundBaton for your user (no admin), adds a
-Start menu entry, and lists it in Settings › Apps for uninstalling. If SmartScreen says "Windows
-protected your PC", choose **More info › Run anyway** (the release isn't code-signed yet).
+### Mac: the first time
 
-**Mac:** open `SoundBaton.dmg` and drag SoundBaton onto Applications. The first time, macOS may
-refuse to open it because it isn't notarized: open it once, then go to **System Settings › Privacy
-& Security** and choose **Open Anyway**.
+SoundBaton isn't signed with a paid Apple developer ID, so macOS asks you to confirm it once.
 
-(`SoundBaton.exe` and `SoundBaton-mac.zip` in each release are what the apps download to update
-themselves; they work for a manual install too.)
+1. Open `SoundBaton.dmg` and drag **SoundBaton** onto **Applications**.
+2. Open SoundBaton from Applications. macOS says it can't verify the app: click **Done** (not
+   Move to Trash).
+3. Open **System Settings › Privacy & Security**, scroll down to **Security**, and click
+   **Open Anyway** next to "SoundBaton was blocked". Confirm with your password, then click **Open**.
+4. Allow what SoundBaton asks for:
+   - **Bluetooth**: to connect and disconnect the AirPods.
+   - **Local Network**: to talk to SoundBaton on your PC.
+   - **Accessibility** (optional): to press Play/Pause for apps that don't pause otherwise.
 
-Then follow the setup on both computers: pair the AirPods with each one, and link the PC to the Mac
-by confirming the same 6-digit code on both screens.
+You only do this once: updates install by themselves and keep these permissions. macOS also won't
+let SoundBaton use Notification Center, so its notices appear as SoundBaton's own banner at the
+top right of the screen.
+
+### Windows
+
+Run `SoundBaton-Setup.exe`. It installs SoundBaton for your user (no admin), adds a Start menu
+entry, and lists it in **Settings › Apps** for uninstalling. If SmartScreen says "Windows protected
+your PC", choose **More info › Run anyway** (the app isn't code-signed with a paid certificate).
+
+### Then
+
+Pair the AirPods with both computers, open SoundBaton on both, and link the PC to the Mac by
+confirming the same 6-digit code on both screens.
 
 **[Read the user guide](docs/USER-GUIDE.md)** for setup step by step, everyday use, every setting,
 troubleshooting and uninstalling.
+
+### Updates
+
+Both apps check this repository's releases a couple of minutes after starting and then every few
+hours. A new version downloads in the background and installs when you're not listening to
+anything; SoundBaton then restarts. Every update is checked against SoundBaton's signing key, and
+each file against its SHA-256, before it's installed ([SECURITY.md](SECURITY.md)).
+
+Check by hand, or turn automatic updates off: **About › Check for updates** on the Mac,
+**Help & about › Updates** on Windows. (`SoundBaton.exe`, `SoundBaton-mac.zip` and `latest.json` in
+each release are what the apps download; they work for a manual install too.)
 
 ## How it works
 
