@@ -7,7 +7,7 @@
 ; the app's own setting (its setup turns it on); settings in %APPDATA%\SoundBaton are kept on uninstall.
 
 #ifndef AppVersion
-  #define AppVersion "2.7.0"
+  #define AppVersion "2.7.2"
 #endif
 #ifndef SourceExe
   #define SourceExe "..\..\out\SoundBaton.exe"
@@ -61,7 +61,8 @@ Source: "{#SourceExe}"; DestDir: "{app}"; Flags: ignoreversion
 Name: "{userprograms}\SoundBaton"; Filename: "{app}\SoundBaton.exe"; WorkingDir: "{app}"; Comment: "SoundBaton: AirPods switching between this PC and your Mac"
 
 [Run]
-Filename: "{app}\SoundBaton.exe"; Description: "Open SoundBaton"; Flags: nowait postinstall
+; A silent run is a self-update: start the new version in the tray, as before the update.
+Filename: "{app}\SoundBaton.exe"; Parameters: "{code:RunArgs}"; Description: "Open SoundBaton"; Flags: nowait postinstall
 
 [UninstallRun]
 ; Close a running SoundBaton first, so its files can be removed.
@@ -75,6 +76,27 @@ const
 
 var
   DataPage: TInputOptionWizardPage;
+
+function RunArgs(Param: String): String;
+begin
+  if WizardSilent() then Result := '--tray' else Result := '';
+end;
+
+{ SoundBaton 2.7.0 and 2.7.1 update by starting the download with --tray (it used to be the app
+  itself). Given that, run this setup again without its windows, as newer versions do. }
+function InitializeSetup(): Boolean;
+var
+  I, Code: Integer;
+begin
+  Result := True;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '--tray') = 0 then
+    begin
+      Exec(ExpandConstant('{srcexe}'), '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-', '', SW_HIDE, ewNoWait, Code);
+      Result := False;
+      Exit;
+    end;
+end;
 
 function DataDir(): String;
 begin

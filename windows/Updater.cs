@@ -29,9 +29,17 @@ internal sealed class Updater : IDisposable
     public event Action? StatusChanged;
     public event Action<string>? Notify;
 
+    private static string UpdateDir => Path.Combine(Path.GetTempPath(), "SoundBaton-update");
+
     public Updater(Settings s, Func<bool> busy)
     {
         _s = s; _busy = busy; Instance = this;
+        // The downloaded setup isn't needed once it has installed (about 80 MB).
+        Task.Delay(TimeSpan.FromSeconds(30)).ContinueWith(_ =>
+        {
+            try { if (Directory.Exists(UpdateDir)) { Directory.Delete(UpdateDir, true); Log.Write("update: removed the downloaded setup"); } }
+            catch (Exception ex) { Log.Write($"update: couldn't remove the downloaded setup yet: {ex.Message}"); }
+        });
         _timer = new System.Threading.Timer(_ => { if (_s.AutoUpdate) _ = CheckAsync(manual: false); },
             null, TimeSpan.FromMinutes(2), TimeSpan.FromHours(6));
         // First start after an update: say so once.
@@ -77,9 +85,9 @@ internal sealed class Updater : IDisposable
                 Set("The download was damaged. Try again later.");
                 return;
             }
-            var dir = Path.Combine(Path.GetTempPath(), "SoundBaton-update");
+            var dir = UpdateDir;
             Directory.CreateDirectory(dir);
-            var exe = Path.Combine(dir, "SoundBaton.exe");
+            var exe = Path.Combine(dir, "SoundBaton-Setup.exe");
             await File.WriteAllBytesAsync(exe, bytes);
             Log.Write($"update: SoundBaton {latest} downloaded and verified");
 
@@ -88,7 +96,9 @@ internal sealed class Updater : IDisposable
                 for (int i = 0; i < 360 && _busy(); i++) await Task.Delay(TimeSpan.FromSeconds(30));
             Set($"Installing SoundBaton {latest}…");
             Log.Write($"update: installing {latest}");
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, "--tray") { UseShellExecute = false, WorkingDirectory = dir });
+            // The same setup people install with, without its windows: it closes this copy, installs
+            // over it (keeping the settings), then starts the new version in the tray.
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-") { UseShellExecute = false, WorkingDirectory = dir });
         }
         catch (Exception ex)
         {
