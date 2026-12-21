@@ -2,6 +2,12 @@
 
 Every release of SoundBaton, newest first. Each version is the same for the Mac and Windows apps.
 
+## 2.7.2 (2026-12-21)
+
+- Windows: updates now install with the same SoundBaton-Setup.exe you install from, in the
+  background, so each release has one Windows download. Settings › Apps shows the new version too.
+- Windows: the downloaded update (about 80 MB) is removed after it installs.
+
 ## 2.7.1 (2026-12-19)
 
 - Mac: the sidebar says "Switching…" while the AirPods are moving, like the rest of the window,
