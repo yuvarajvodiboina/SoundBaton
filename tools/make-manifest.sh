@@ -1,6 +1,6 @@
 #!/bin/bash
 # Writes latest.json (version + SHA-256 of each download) and latest.json.sig next to the files.
-#   tools/make-manifest.sh <version> <dir with SoundBaton-Setup.exe and SoundBaton-mac.zip>
+#   tools/make-manifest.sh <version> <dir with SoundBaton-Setup.exe and SoundBaton.dmg>
 # Needs RELEASE_SIGNING_KEY (see tools/release-sign.swift). The apps download latest.json from
 # the newest GitHub release, check its signature, then check each file's SHA-256 before installing.
 set -euo pipefail
@@ -11,7 +11,7 @@ cat > "$DIR/latest.json" <<JSON
 {
   "version": "$VERSION",
   "windows": { "file": "SoundBaton-Setup.exe", "sha256": "$(sha "$DIR/SoundBaton-Setup.exe")" },
-  "mac": { "file": "SoundBaton-mac.zip", "sha256": "$(sha "$DIR/SoundBaton-mac.zip")" }
+  "mac": { "file": "SoundBaton.dmg", "sha256": "$(sha "$DIR/SoundBaton.dmg")" }
 }
 JSON
 swift "$HERE/release-sign.swift" sign "$DIR/latest.json" > "$DIR/latest.json.sig"

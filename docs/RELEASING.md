@@ -40,13 +40,12 @@
    ```
 
 4. The **Release** workflow builds both apps, writes and signs `latest.json`, and publishes the
-   release with `SoundBaton-Setup.exe` and `SoundBaton.dmg` (what people install from),
-   `SoundBaton-mac.zip` (what the Mac app updates from; Windows updates with the setup), `latest.json` and
-   `latest.json.sig`.
+   release with `SoundBaton-Setup.exe` and `SoundBaton.dmg` (what people install from, and what
+   the apps update from), `latest.json` and `latest.json.sig`.
 
 ## Checking a release by hand
 
 ```bash
 swift tools/release-sign.swift verify latest.json latest.json.sig <public key>
-shasum -a 256 SoundBaton-Setup.exe SoundBaton-mac.zip     # compare with latest.json
+shasum -a 256 SoundBaton-Setup.exe SoundBaton.dmg     # compare with latest.json
 ```
