@@ -5,8 +5,8 @@ Every release of SoundBaton, newest first. Each version is the same for the Mac 
 ## 2.7.3 (2026-12-21)
 
 - Mac: updates now install from the same SoundBaton.dmg you install from, opened in the background,
-  so each release has one Mac download. This release still carries SoundBaton-mac.zip so older
-  versions can update to it; later releases won't.
+  so each release has one Mac download. A Mac on 2.7.2 or older can't update to this by
+  itself: install SoundBaton.dmg once, and it updates itself from then on.
 - Mac: downloaded updates are removed after they install.
 
 ## 2.7.2 (2026-12-21)
