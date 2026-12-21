@@ -2,7 +2,8 @@ name: Release
 
 # Push a tag like v2.6.1 to build both apps, sign the update manifest and publish a release.
 # People install from SoundBaton-Setup.exe (Windows) and SoundBaton.dmg (Mac); the apps update
-# themselves from SoundBaton.exe and SoundBaton-mac.zip, checked against the signed latest.json.
+# themselves from the same SoundBaton-Setup.exe (run silently) and SoundBaton-mac.zip, checked
+# against the signed latest.json.
 # Needs the repository secret RELEASE_SIGNING_KEY (private key from tools/release-sign.swift keygen).
 on:
   push:
@@ -49,9 +50,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows
-          path: |
-            out/SoundBaton.exe
-            out/SoundBaton-Setup.exe
+          path: out/SoundBaton-Setup.exe
 
   # Builds the Mac app, then signs the manifest and publishes, all on one Mac runner: Mac runners
   # can be scarce, and waiting for a second one has failed a release before.
@@ -113,4 +112,4 @@ jobs:
           tools/release-notes.sh "${GITHUB_REF_NAME#v}" > "$RUNNER_TEMP/notes.md"
           gh release create "$GITHUB_REF_NAME" --title "SoundBaton ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md" \
             release/SoundBaton-Setup.exe release/SoundBaton.dmg \
-            release/SoundBaton.exe release/SoundBaton-mac.zip release/latest.json release/latest.json.sig
+            release/SoundBaton-mac.zip release/latest.json release/latest.json.sig
