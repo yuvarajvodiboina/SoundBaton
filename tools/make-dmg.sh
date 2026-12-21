@@ -3,7 +3,7 @@
 #   tools/make-dmg.sh <path to SoundBaton.app> <output .dmg>
 # Uses dmgbuild (pip install dmgbuild==1.6.5) for the window layout in installer/mac/dmg-settings.py:
 # the app, an arrow, and Applications. Without dmgbuild it makes a plain image with the same two items.
-# The zip next to it in a release stays: the app's self-updater downloads that, not the image.
+# The Mac app's self-updater installs from this same image (2.7.3 and later).
 set -euo pipefail
 APP="$1"; OUT="$2"
 HERE="$(cd "$(dirname "$0")" && pwd)"

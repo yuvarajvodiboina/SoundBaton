@@ -3,8 +3,9 @@ import CryptoKit
 
 /// Self-updating from GitHub Releases. The newest release carries latest.json (version + SHA-256 of
 /// each download) and latest.json.sig (ECDSA P-256, made with the release key). An update is installed
-/// only if the signature matches the public key below AND the zip's SHA-256 matches the manifest.
-/// Installing swaps the app bundle in place and relaunches it.
+/// only if the signature matches the public key below AND the download's SHA-256 matches the manifest.
+/// The download is SoundBaton.dmg, the same disk image people install from (2.7.2 and older read a
+/// zip, which still works). Installing swaps the app bundle in place and relaunches it.
 final class Updater: @unchecked Sendable {   // state is only touched on the main queue
     // Public half of the release signing key (tools/release-sign.swift). Raw X||Y, base64.
     private static let publicKey = "kif98H67u2Zpsa8uws/AudHXNoLT00qrMMUfRDu+nNZJitmrvud8OffDgOpvU13wEPATCZAAjxZkvTG3Ana54A=="
@@ -32,6 +33,7 @@ final class Updater: @unchecked Sendable {   // state is only touched on the mai
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { self.onNotice("SoundBaton was updated to \(Self.current).") }
         }
         defaults.set(Self.current, forKey: "lastVersion")
+        Self.removeOldDownloads()
         guard Self.enabled else { return }
         // First check 2 minutes after launch (SOUNDBATON_UPDATE_DELAY=seconds overrides it, for testing).
         let delay = Double(ProcessInfo.processInfo.environment["SOUNDBATON_UPDATE_DELAY"] ?? "") ?? 120
@@ -41,6 +43,14 @@ final class Updater: @unchecked Sendable {   // state is only touched on the mai
             self.timer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in
                 if self?.auto == true { self?.check(manual: false) }
             }
+        }
+    }
+
+    /// 2.7.2 and older left each downloaded update in the temporary folder.
+    private static func removeOldDownloads() {
+        let fm = FileManager.default, tmp = fm.temporaryDirectory
+        for name in (try? fm.contentsOfDirectory(atPath: tmp.path)) ?? [] where name.hasPrefix("SoundBaton-update-") {
+            try? fm.removeItem(at: tmp.appendingPathComponent(name))
         }
     }
 
@@ -85,8 +95,8 @@ final class Updater: @unchecked Sendable {   // state is only touched on the mai
                 guard !m.mac.file.contains("/"), !m.mac.file.isEmpty else { status("Update info was unreadable."); return }
 
                 status("Downloading SoundBaton \(m.version)…")
-                let zip = try await Self.get(base + m.mac.file)
-                let hash = SHA256.hash(data: zip).map { String(format: "%02x", $0) }.joined()
+                let download = try await Self.get(base + m.mac.file)
+                let hash = SHA256.hash(data: download).map { String(format: "%02x", $0) }.joined()
                 guard hash == m.mac.sha256.lowercased() else {
                     Log.write("update: \(m.mac.file) doesn't match the signed SHA-256, not installing")
                     status("The download was damaged. Try again later."); return
@@ -94,10 +104,19 @@ final class Updater: @unchecked Sendable {   // state is only touched on the mai
                 let fm = FileManager.default
                 let dir = fm.temporaryDirectory.appendingPathComponent("SoundBaton-update-\(UUID().uuidString)")
                 try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-                let zipURL = dir.appendingPathComponent("SoundBaton-mac.zip")
-                try zip.write(to: zipURL)
-                try Self.run("/usr/bin/ditto", ["-x", "-k", zipURL.path, dir.path])
                 let newApp = dir.appendingPathComponent("SoundBaton.app")
+                if m.mac.file.lowercased().hasSuffix(".dmg") {
+                    // Open the image out of sight (no Finder window), copy the app out, close it.
+                    let image = dir.appendingPathComponent("SoundBaton.dmg"), mount = dir.appendingPathComponent("image")
+                    try download.write(to: image)
+                    try Self.run("/usr/bin/hdiutil", ["attach", "-nobrowse", "-readonly", "-noautoopen", "-quiet", "-mountpoint", mount.path, image.path])
+                    defer { try? Self.run("/usr/bin/hdiutil", ["detach", "-force", "-quiet", mount.path]) }
+                    try Self.run("/usr/bin/ditto", [mount.appendingPathComponent("SoundBaton.app").path, newApp.path])
+                } else {
+                    let zipURL = dir.appendingPathComponent("SoundBaton-mac.zip")
+                    try download.write(to: zipURL)
+                    try Self.run("/usr/bin/ditto", ["-x", "-k", zipURL.path, dir.path])
+                }
                 guard Bundle(url: newApp)?.bundleIdentifier == Bundle.main.bundleIdentifier else {
                     status("The update didn't contain SoundBaton."); return
                 }
@@ -139,6 +158,7 @@ final class Updater: @unchecked Sendable {   // state is only touched on the mai
         while kill -0 "$1" 2>/dev/null; do sleep 0.3; done
         /usr/bin/rsync -a --delete "$2/" "$3/" && /usr/bin/xattr -dr com.apple.quarantine "$3" 2>/dev/null
         /usr/bin/open "$3"
+        /bin/rm -rf "$(dirname "$2")"
         """
         let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/bash")
         p.arguments = ["-c", script, "soundbaton-update", String(ProcessInfo.processInfo.processIdentifier), newApp.path, target.path]
