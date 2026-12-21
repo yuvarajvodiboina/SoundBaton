@@ -78,7 +78,7 @@ each file against its SHA-256, before it's installed ([SECURITY.md](SECURITY.md)
 
 Check by hand, or turn automatic updates off: **About › Check for updates** on the Mac,
 **Help & about › Updates** on Windows. On Windows an update is the same `SoundBaton-Setup.exe`, run
-in the background; on the Mac it's `SoundBaton-mac.zip`. `latest.json` lists both.
+in the background; on the Mac it's the same `SoundBaton.dmg`. `latest.json` lists both.
 
 ## How it works
 

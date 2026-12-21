@@ -7,7 +7,7 @@
 ; the app's own setting (its setup turns it on); settings in %APPDATA%\SoundBaton are kept on uninstall.
 
 #ifndef AppVersion
-  #define AppVersion "2.7.2"
+  #define AppVersion "2.7.3"
 #endif
 #ifndef SourceExe
   #define SourceExe "..\..\out\SoundBaton.exe"

@@ -22,8 +22,9 @@ cat <<'MD'
 Already have SoundBaton? It updates itself within a few hours, or check now: **About › Check for
 updates** on the Mac, **Help & about › Updates** on Windows.
 
-`SoundBaton-mac.zip` and `latest.json` are what the apps download to update themselves (Windows
-updates with the same setup, run in the background).
+Updates use these same two files, installed in the background; `latest.json` tells the apps about
+them. (This release also carries `SoundBaton-mac.zip`, one last time, so Macs on 2.7.2 or older can
+update.)
 
 ## Installing on the Mac for the first time
 
