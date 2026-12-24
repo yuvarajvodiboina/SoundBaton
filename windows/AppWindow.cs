@@ -461,7 +461,7 @@ internal sealed class AppWindow : Window
             Grid.SetColumn(sp, 1); g.Children.Add(sp);
             how.Children.Add(g);
         }
-        Item(IcPlay, "Start playing, get the AirPods", "Play something on this PC and the AirPods come over within a few seconds, and the Mac pauses. Playing on the Mac brings them back.");
+        Item(IcPlay, "Start playing, get the AirPods", "Play something on this PC and the AirPods come over in 1–2 seconds, and the Mac pauses. Playing on the Mac brings them back.");
         Item(IcLock, "Lock them to one computer", "Home › Keep AirPods on. The other computer won't take them, even if it plays sound.");
         Item(IcPhone, "iPhone calls come first", "When your iPhone rings, the AirPods go to your Mac and iPhone. After the call they come back and what was playing resumes.");
         Item(IcKeyboard, "Shortcut", "Ctrl+Alt+A sends the AirPods to your Mac when they're here, or brings them here. Switching by hand turns Keep AirPods on back to Automatic.");

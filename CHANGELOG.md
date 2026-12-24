@@ -28,7 +28,7 @@ The first public release.
 
 ### Switching
 - Whichever computer starts playing sound last gets the AirPods, and the other one pauses.
-- Mac to PC now takes about 3 seconds (it took over 20 on PCs with Windows' December Bluetooth
+- Mac to PC now takes 1–2 seconds (it took over 20 on PCs with Windows' December Bluetooth
   update): SoundBaton connects the AirPods' sound and microphone together, the way Windows
   Settings does.
 - The PC no longer takes the AirPods back right after giving them to the Mac, because of sound
