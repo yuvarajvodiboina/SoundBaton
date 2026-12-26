@@ -264,8 +264,8 @@ internal sealed class AppWindow : Window
         page.Children.Add(Title("Settings"));
         page.Children.Add(SectionHeader("Switching"));
         FluentToggle Tog(bool v, Action<bool> set) { var t = new FluentToggle(v); t.Toggled += x => { set(x); _s.Save(); }; return t; }
-        page.Children.Add(SettingCard(IcSwitch, "Switch to this PC when it plays sound", "Like Mac ↔ iPhone switching: whoever starts playing last gets them", Tog(_s.AutoSwitch, v => _s.AutoSwitch = v)));
-        page.Children.Add(SettingCard(IcPause, "Pause when the AirPods move away", "Instead of carrying on through the PC speakers", Tog(_s.PauseWhenTakenAway, v => _s.PauseWhenTakenAway = v)));
+        page.Children.Add(SettingCard(IcSwitch, "Switch to this PC when it plays sound", "When they're in your ears. Whoever starts playing last gets them", Tog(_s.AutoSwitch, v => _s.AutoSwitch = v)));
+        page.Children.Add(SettingCard(IcPause, "Pause when the AirPods move away", "What was playing through them stops, instead of carrying on through the speakers", Tog(_s.PauseWhenTakenAway, v => _s.PauseWhenTakenAway = v)));
         page.Children.Add(SettingCard(IcPhone, "Give AirPods to iPhone calls", "Through your Mac. They come back when the call ends", Tog(_s.CallHandoff, v => _s.CallHandoff = v)));
         page.Children.Add(SettingCard(IcClock, "Release after 5 minutes of silence", "Makes it easy for your Mac or iPhone to take them", Tog(_s.IdleDisconnectMinutes > 0, v => _s.IdleDisconnectMinutes = v ? 5 : 0)));
 
@@ -461,7 +461,7 @@ internal sealed class AppWindow : Window
             Grid.SetColumn(sp, 1); g.Children.Add(sp);
             how.Children.Add(g);
         }
-        Item(IcPlay, "Start playing, get the AirPods", "Play something on this PC and the AirPods come over in 1–2 seconds, and the Mac pauses. Playing on the Mac brings them back.");
+        Item(IcPlay, "Start playing, get the AirPods", "With the AirPods in your ears, play something on this PC: they come over in 1–2 seconds, and the Mac pauses. Playing on the Mac brings them back. Your speakers and other headphones are never muted or changed.");
         Item(IcLock, "Lock them to one computer", "Home › Keep AirPods on. The other computer won't take them, even if it plays sound.");
         Item(IcPhone, "iPhone calls come first", "When your iPhone rings, the AirPods go to your Mac and iPhone. After the call they come back and what was playing resumes.");
         Item(IcKeyboard, "Shortcut", "Ctrl+Alt+A sends the AirPods to your Mac when they're here, or brings them here. Switching by hand turns Keep AirPods on back to Automatic.");
@@ -509,7 +509,12 @@ internal sealed class AppWindow : Window
         var upStatus = Caption(up?.Status is { Length: > 0 } st ? st : Updater.Enabled ? "SoundBaton checks for new versions every few hours." : "Updates are off in this build.");
         var checkBtn = Fluent.Button("Check now", () => { if (up != null) _ = up.CheckAsync(manual: true); }, glyph: IcRefresh);
         checkBtn.IsEnabled = Updater.Enabled;
-        if (up != null) up.StatusChanged += () => Dispatcher.BeginInvoke(() => { if (up.Status.Length > 0) upStatus.Text = up.Status; });
+        if (up != null)
+        {
+            void Show() => Dispatcher.BeginInvoke(() => { if (up.Status.Length > 0) upStatus.Text = up.Status; });
+            up.StatusChanged += Show;
+            upStatus.Unloaded += (_, _) => up.StatusChanged -= Show;   // this page is made again each time it opens
+        }
         var upToggle = new FluentToggle(_s.AutoUpdate);
         upToggle.Toggled += v => { _s.AutoUpdate = v; _s.Save(); };
         if (Updater.Enabled)   // a build without an update feed has nothing to switch on

@@ -14,23 +14,14 @@ internal sealed class Settings
     /// <summary>How long an app must keep playing before switching. Windows system sounds never count.</summary>
     public double SwitchDelaySeconds { get; set; } = 0.25;
 
-    /// <summary>Mute the PC speakers for the 2-3 s the Bluetooth reconnect takes, so sound doesn't blast out first.</summary>
-    public bool MuteSpeakersWhileSwitching { get; set; } = true;
-
     /// <summary>Peak level (0..1) that counts as "playing".</summary>
     public float SoundThreshold { get; set; } = 0.003f;
 
     /// <summary>Minimum seconds between automatic connect attempts.</summary>
     public int CooldownSeconds { get; set; } = 20;
 
-    /// <summary>Only auto-switch when the AirPods were seen nearby over Bluetooth LE recently.</summary>
-    public bool RequireNearby { get; set; } = false;
-
     /// <summary>Pause this PC's audio when the AirPods switch to another device (instead of playing on speakers).</summary>
     public bool PauseWhenTakenAway { get; set; } = true;
-    /// <summary>The output Windows fell back to when the AirPods left: counts as the PC's speakers,
-    /// even if it's a headset dongle (it stays "present" with the headset switched off).</summary>
-    public string FallbackOutput { get; set; } = "";
     /// <summary>Headset name -> its hands-free (mic) driver, remembered while it was connected:
     /// Windows doesn't list it while it's disconnected, which is when connecting needs it.</summary>
     public Dictionary<string, string> HandsFreeFilters { get; set; } = new();
@@ -84,8 +75,8 @@ internal sealed class Settings
     /// <summary>Optional fixed address of the Mac (e.g. "192.168.1.20"); empty = find it automatically.</summary>
     public string MacHost { get; set; } = "";
 
-    /// <summary>Speakers muted for a switch and not yet unmuted (endpoint id). If SoundBaton was closed
-    /// in those few seconds (crash, sign-out), the next start unmutes them.</summary>
+    /// <summary>Speakers that 2.7.3 or older muted for a switch and didn't get to unmute (endpoint id).
+    /// The next start unmutes them once; nothing sets this any more.</summary>
     public string PendingUnmute { get; set; } = "";
 
     /// <summary>Show the battery card when the case is opened nearby.</summary>

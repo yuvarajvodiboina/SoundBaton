@@ -55,7 +55,7 @@ internal static class Diagnostics
         ble.StatusReceived += st =>
         {
             if (Interlocked.Increment(ref seen) <= 6)
-                output($"   {st.ModelName}   signal {st.Rssi} dBm   {st.Summary()}   in ear: L={(st.LeftInEar ? "yes" : "no")} R={(st.RightInEar ? "yes" : "no")}   from {(st.FromLeft ? "left" : "right")} pod   bytes {st.Raw}");
+                output($"   {st.ModelName}   signal {st.Rssi} dBm   {st.Summary()}   {(st.BothInCase ? "in the case" : $"in ear: L={(st.LeftInEar ? "yes" : "no")} R={(st.RightInEar ? "yes" : "no")}")}   from {(st.FromLeft ? "left" : "right")} pod   bytes {st.Raw}");
             last = st;
         };
         ble.Start();

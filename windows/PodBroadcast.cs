@@ -10,9 +10,13 @@ internal sealed record PodStatus(
     short Rssi,
     DateTime SeenAt,
     bool FromLeft = false,   // which pod sent this broadcast
-    string Raw = "")         // first bytes of the broadcast, for the log
+    string Raw = "",         // first bytes of the broadcast, for the log
+    bool BothInCase = false) // both pods sit in the case, with its lid open (closed, they send nothing)
 {
     public int InEarCount => (LeftInEar ? 1 : 0) + (RightInEar ? 1 : 0);
+
+    /// <summary>In at least one ear. AirPods Max aren't known to report this, so for them "out" has to do.</summary>
+    public bool Worn => !BothInCase && (InEarCount > 0 || ModelId is 0x0A20 or 0x1F20);
 
     /// <summary>
     /// Weakest signal whose battery is believed. Anyone's AirPods of the same model broadcast the
@@ -38,7 +42,9 @@ internal sealed record PodStatus(
 /// reverse-engineering work (e.g. OpenPods, AirPodsDesktop, furiousMAC research):
 ///   [0] 0x07 type   [1] length   [2] prefix
 ///   [3..4] model id (e.g. 0x0E 0x20 = AirPods Pro)
-///   [5] status: 0x20 set = the broadcasting pod is the LEFT one; 0x02 = this pod in ear, 0x08 = other pod in ear
+///   [5] status: 0x20 set = the broadcasting pod is the LEFT one; 0x02 = this pod in ear, 0x08 = other pod in ear;
+///       0x40 = this pod is in the case, 0x04 = both are (0x10 = one or both are). A pod in the case can't be
+///       in an ear, so when it broadcasts, either in-ear bit means the other one.
 ///   [6] battery nibbles: LOW = this pod, HIGH = other pod (0-10 => x10%, 15 = unknown). A pod in an ear
 ///       always reports itself; e.g. 22 F9 = left pod broadcasting, in the ear, at 90%, right unknown.
 ///   [7] high nibble = charging flags (bit0 this pod, bit1 other pod, bit2 case); low nibble = case battery
@@ -60,6 +66,7 @@ internal static class PodBroadcast
         int thisBatt = d[6] & 0x0F, otherBatt = d[6] >> 4;
         int chargeFlags = d[7] >> 4, caseBatt = d[7] & 0x0F;
         bool thisInEar = (status & 0x02) != 0, otherInEar = (status & 0x08) != 0;
+        if ((status & 0x40) != 0) (thisInEar, otherInEar) = (false, thisInEar || otherInEar);
         bool thisCharging = (chargeFlags & 0x1) != 0, otherCharging = (chargeFlags & 0x2) != 0;
 
         int? leftB = Pct(broadcasterIsLeft ? thisBatt : otherBatt);
@@ -73,7 +80,8 @@ internal static class PodBroadcast
             (chargeFlags & 0x4) != 0,
             broadcasterIsLeft ? thisInEar : otherInEar,
             broadcasterIsLeft ? otherInEar : thisInEar,
-            rssi, DateTime.UtcNow, broadcasterIsLeft, BitConverter.ToString(d, 0, Math.Min(d.Length, 10)));
+            rssi, DateTime.UtcNow, broadcasterIsLeft, BitConverter.ToString(d, 0, Math.Min(d.Length, 10)),
+            (status & 0x04) != 0);
     }
 
     private static int? Pct(int nibble) => nibble switch

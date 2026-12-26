@@ -86,13 +86,33 @@ var stranger = PodBroadcast.Parse(Bytes("07-19-01-27-20-20-F8-8F-11-00-04"), -70
 Check(stranger != null && !stranger.Trusted, "broadcast: a weak signal (someone else's AirPods) isn't trusted for battery");
 var ownPair = PodBroadcast.Parse(Bytes("07-19-01-27-20-35-AA-B7-31-00-04"), -40);
 Check(ownPair is { Trusted: true, Left: 100, Right: 100, Case: 70 }, "broadcast: your own pair, lid open: 100/100, case 70%");
-// Your own headset keeps its sound unless you're wearing the AirPods (nobody wears both).
-const string razer = "Speakers (Razer Barracuda X 2.4)";
-Check(SwitchRule.HeadsetKeepsSound(true, razer, "AirPods", true, false, ""), "headset: gaming on it, AirPods not worn -> not taken");
-Check(!SwitchRule.HeadsetKeepsSound(true, razer, "AirPods", true, true, ""), "headset: AirPods in your ears -> taken, even the first time");
-Check(!SwitchRule.HeadsetKeepsSound(false, "Speakers (Realtek(R) Audio)", "AirPods", true, false, ""), "PC speakers never keep the sound");
-Check(!SwitchRule.HeadsetKeepsSound(true, "Headphones (Sam's AirPods)", "AirPods", true, false, ""), "the AirPods themselves aren't another headset");
-Check(SwitchRule.HeadsetKeepsSound(true, razer, "AirPods", false, false, "") && !SwitchRule.HeadsetKeepsSound(true, razer, "AirPods", false, false, razer), "no Bluetooth LE: only the fallback output gives way");
+Check(both!.Worn && !both.BothInCase && !stranger!.Worn && !stranger.BothInCase, "broadcast: in the ears, and out but not in an ear");
+Check(ownPair is { BothInCase: true, Worn: false } && PodBroadcast.Parse(Bytes("07-19-01-27-20-55-AA-B7-31-00-04"), -40) is { BothInCase: true, Worn: false, FromLeft: false },
+    "broadcast: both in the open case, from either pod");
+// The left pod broadcasts from the case while the right one is in an ear: 0x40 (this one in the case) + 0x10 + left + ear bit.
+Check(PodBroadcast.Parse(Bytes("07-19-01-27-20-72-9A-8F-10-00"), -40) is { LeftInEar: false, RightInEar: true, Worn: true }, "broadcast: a pod in the case is never the one in the ear");
+Check(PodBroadcast.Parse(Bytes("07-19-01-0A-20-20-F8-8F-10-00"), -40) is { ModelName: "AirPods Max", Worn: true }, "broadcast: AirPods Max count as worn while they're out");
+
+// When sound on the PC brings the AirPods over: only the AirPods decide.
+var t0 = new DateTime(2026, 12, 26, 12, 0, 0, DateTimeKind.Utc);
+PodStatus At(string hex, short rssi, double seconds) => PodBroadcast.Parse(Bytes(hex), rssi)! with { SeenAt = t0.AddSeconds(seconds) };
+const string inEars = "07-19-01-27-20-0B-55-8F-11-00", oneInEar = "07-19-01-27-20-22-F9-8F-10-00", onDesk = "07-19-01-27-20-20-F8-8F-11-00", openCase = "07-19-01-27-20-35-AA-B7-31-00";
+SwitchRule Heard(params PodStatus[] all) { var r = new SwitchRule(); foreach (var st in all) r.Seen(st); return r; }
+Take When(SwitchRule r, double seconds, bool ble = true, bool mac = false, bool needWorn = true) => r.Decide(t0.AddSeconds(seconds), ble, mac, needWorn);
+Check(When(Heard(), 0) == Take.No, "rule: nothing heard (closed case, or not here) -> the PC's sound is left alone");
+Check(When(Heard(At(inEars, -44, 0)), 5) == Take.Yes && When(Heard(At(oneInEar, -44, 0)), 5) == Take.Yes, "rule: in your ears (one is enough) -> they come");
+Check(When(Heard(At(inEars, -44, 0)), 50) == Take.Yes && When(Heard(At(inEars, -44, 0)), 61) == Take.No, "rule: a broadcast counts for a minute");
+Check(When(Heard(At(onDesk, -40, 0)), 1) == Take.No && When(Heard(At(openCase, -40, 0)), 1) == Take.No, "rule: on the desk or in the open case -> they don't");
+Check(When(Heard(At(inEars, -44, 0), At(openCase, -40, 20)), 21) == Take.No, "rule: put back in the case -> they don't, straight away");
+Check(When(Heard(At(openCase, -40, 0), At(onDesk, -40, 3), At(inEars, -44, 6)), 6.1) == Take.Yes, "rule: put in after pressing play -> they come");
+Check(When(Heard(At(inEars, -44, 0), At(onDesk, -45, 2)), 3) == Take.Yes, "rule: another pair of the same model on the desk doesn't stop yours");
+Check(When(Heard(At(onDesk, -72, 0)), 1) == Take.No, "rule: a stranger's pair in range -> nothing happens");
+Check(When(Heard(At(inEars, -72, 0)), 1) == Take.Maybe, "rule: a weak signal in someone's ears -> only maybe");
+Check(When(Heard(), 0, mac: true) == Take.Yes && When(Heard(At(onDesk, -40, 0)), 1, mac: true) == Take.No, "rule: connected to the Mac -> they come, unless they're lying here on the desk");
+Check(When(Heard(), 0, ble: false) == Take.Maybe, "rule: no Bluetooth LE -> only maybe");
+Check(When(Heard(At(onDesk, -40, 0)), 1, needWorn: false) == Take.Yes && When(Heard(At(openCase, -40, 0)), 1, needWorn: false) == Take.No
+      && When(Heard(), 0, needWorn: false) == Take.No, "rule: kept on this PC -> out of the case is enough, in the case isn't");
+Same(Heard(At(openCase, -40, 0)).WhyNot(t0), "the AirPods are in their case", "rule: why not, for the log");
 Check(LinkText.SameHeadset("Sam's AirPods - Find My Hands-Free", "Sam's AirPods - Find My") && LinkText.SameHeadset("Sam's AirPods", "Sam's AirPods"), "a headset's hands-free half belongs to it");
 Check(LinkText.SameHeadset("@System32\\drivers\\bthhfenum.sys,#2;%1 Hands-Free%0\r\n;(Sam's AirPods - Find My)", "Sam's AirPods - Find My"), "the hands-free name Windows hands out unexpanded");
 Check(!LinkText.SameHeadset("@System32\\drivers\\bthhfenum.sys,#2;%1 Hands-Free%0\r\n;(Sam's AirPods Pro)", "Sam's AirPods"), "an unexpanded name of another headset doesn't match");

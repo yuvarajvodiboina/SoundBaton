@@ -29,7 +29,7 @@ internal static class BluetoothAudio
     private static readonly Guid IID_IAudioMeterInformation = typeof(IAudioMeterInformation).GUID;
     private static readonly Guid IID_IAudioSessionManager2 = typeof(IAudioSessionManager2).GUID;
     private static readonly Guid IID_IAudioEndpointVolume = typeof(IAudioEndpointVolume).GUID;
-    private static readonly Dictionary<uint, string> ProcessNames = new();
+    private static readonly Dictionary<uint, (string Name, DateTime At)> ProcessNames = new();
 
     private static readonly Guid KSPROPSETID_BtAudio = new("7FA06C40-B8F6-4C7E-8556-E8C33A12E54D");
     private const uint KSPROPERTY_ONESHOT_RECONNECT = 0;
@@ -429,18 +429,22 @@ internal static class BluetoothAudio
     /// What is playing on the default output right now: the loudest app (Windows system sounds such as
     /// notification dings are ignored) and the overall peak. <paramref name="sessionsWork"/> is false
     /// if per-app metering isn't available, in which case callers should fall back to the overall peak.
+    /// Only listens: nothing about the output is changed.
     /// </summary>
-    public static (float overall, float appPeak, string? app, bool sessionsWork) Probe()
+    /// <param name="ignored">Apps whose sound doesn't count.</param>
+    public static (float overall, float appPeak, string? app, bool sessionsWork, string outputId) Probe(Func<string, bool> ignored)
     {
+        string outputId = "";
         float overall = 0, best = 0;
         string? bestApp = null;
         bool sessionsWork = false;
         var enumerator = NewEnumerator();
         try
         {
-            if (enumerator.GetDefaultAudioEndpoint(EDataFlow.eRender, ERole.eMultimedia, out var device) != 0) return (0, 0, null, false);
+            if (enumerator.GetDefaultAudioEndpoint(EDataFlow.eRender, ERole.eMultimedia, out var device) != 0) return (0, 0, null, false, "");
             try
             {
+                device.GetId(out outputId);
                 var iid = IID_IAudioMeterInformation;
                 if (device.Activate(ref iid, Native.CLSCTX_ALL, IntPtr.Zero, out var mobj) == 0)
                 {
@@ -470,9 +474,11 @@ internal static class BluetoothAudio
                                     if (sobj is not IAudioMeterInformation sm2 || sm2.GetPeakValue(out float p) != 0) continue;
                                     if (p > best)
                                     {
-                                        best = p;
                                         ctl.GetProcessId(out uint pid);
-                                        bestApp = ProcessName(pid);
+                                        var name = ProcessName(pid);
+                                        if (ignored(name)) continue;
+                                        best = p;
+                                        bestApp = name;
                                     }
                                 }
                                 catch { }
@@ -488,104 +494,24 @@ internal static class BluetoothAudio
         }
         catch (Exception ex) { Log.Write($"probe: {ex.Message}"); }
         finally { Marshal.ReleaseComObject(enumerator); }
-        return (overall, best, bestApp, sessionsWork);
+        return (overall, best, bestApp, sessionsWork, outputId ?? "");
     }
 
     private static string ProcessName(uint pid)
     {
         lock (ProcessNames)
         {
-            if (ProcessNames.TryGetValue(pid, out var n)) return n;
-            try { n = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch { n = $"pid {pid}"; }
+            // Asked again every minute: Windows gives a closed app's id to another one.
+            if (ProcessNames.TryGetValue(pid, out var known) && DateTime.UtcNow - known.At < TimeSpan.FromMinutes(1)) return known.Name;
+            string n;
+            try { using var p = System.Diagnostics.Process.GetProcessById((int)pid); n = p.ProcessName; } catch { n = $"pid {pid}"; }
             if (ProcessNames.Count > 200) ProcessNames.Clear();
-            ProcessNames[pid] = n;
+            ProcessNames[pid] = (n, DateTime.UtcNow);
             return n;
         }
     }
 
-    /// <summary>Mutes the current default output. Returns its id if WE muted it (so it can be restored), else null.</summary>
-    private static PropertyKey PKEY_AudioEndpoint_FormFactor = new(new Guid("1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E"), 0);
-
-    private static PropertyKey PKEY_Device_EnumeratorName = new(new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), 24);
-    private static PropertyKey PKEY_Endpoint_DeviceInstance = new(new Guid("B3F8FA53-0004-438E-9003-51A46E139BFC"), 2);
-
-    /// <summary>
-    /// The current default output: its name, and whether it's PERSONAL, i.e. something SoundBaton must
-    /// never take over from or mute. Only the PC's own sound (onboard / graphics-card HD Audio:
-    /// speakers, line out, S/PDIF, monitor audio) counts as shared speakers. USB audio (gaming headset
-    /// dongles, which often call themselves "Speakers"), other Bluetooth headphones, virtual devices
-    /// and anything worn plugged into the jack are personal.
-    /// </summary>
-    private static string _lastOutputLogged = "";
-
-    public static (string Name, bool Worn)? DefaultOutput()
-    {
-        var enumerator = NewEnumerator();
-        try
-        {
-            if (enumerator.GetDefaultAudioEndpoint(EDataFlow.eRender, ERole.eMultimedia, out var device) != 0) return null;
-            try
-            {
-                var name = GetStringProperty(device, PKEY_Device_FriendlyName) ?? "";
-                // Which bus the sound hardware sits on, e.g. "HDAUDIO", "USB", "BTHENUM", "ROOT".
-                var bus = ((GetStringProperty(device, PKEY_Device_EnumeratorName) ?? "") + " "
-                           + (GetStringProperty(device, PKEY_Endpoint_DeviceInstance) ?? "")).ToUpperInvariant();
-                uint ff = 10;
-                if (device.OpenPropertyStore(0, out var store) == 0)
-                {
-                    try
-                    {
-                        var key = PKEY_AudioEndpoint_FormFactor;
-                        if (store.GetValue(ref key, out var pv) == 0)
-                        {
-                            if (pv.vt == 19 /* VT_UI4 */) ff = (uint)(pv.p1.ToInt64() & 0xFFFFFFFF);
-                            Native.PropVariantClear(ref pv);
-                        }
-                    }
-                    finally { Marshal.ReleaseComObject(store); }
-                }
-                bool worn = ff is 3 /* Headphones */ or 5 /* Headset */ or 6 /* Handset */;
-                bool builtIn = (bus.Contains("HDAUDIO") || bus.Contains("INTELAUDIO"))
-                               && !bus.Contains("USB") && !bus.Contains("BTH") && !bus.Contains("ROOT\\");
-                bool shared = builtIn && !worn;
-                if (name + bus != _lastOutputLogged)
-                {
-                    _lastOutputLogged = name + bus;
-                    Log.Write($"sound output: {name} [{bus.Trim()}; form {ff}] -> {(shared ? "PC speakers" : "personal device, never taken over or muted")}");
-                }
-                return (name, !shared);
-            }
-            finally { Marshal.ReleaseComObject(device); }
-        }
-        catch { return null; }
-        finally { Marshal.ReleaseComObject(enumerator); }
-    }
-
-    public static string? MuteDefaultOutput()
-    {
-        var enumerator = NewEnumerator();
-        try
-        {
-            if (enumerator.GetDefaultAudioEndpoint(EDataFlow.eRender, ERole.eMultimedia, out var device) != 0) return null;
-            try
-            {
-                device.GetId(out var id);
-                var iid = IID_IAudioEndpointVolume;
-                if (device.Activate(ref iid, Native.CLSCTX_ALL, IntPtr.Zero, out var obj) != 0) return null;
-                var vol = (IAudioEndpointVolume)obj;
-                try
-                {
-                    if (vol.GetMute(out bool muted) != 0 || muted) return null; // already muted by the user: leave it
-                    return vol.SetMute(true, IntPtr.Zero) == 0 ? id : null;
-                }
-                finally { Marshal.ReleaseComObject(vol); }
-            }
-            finally { Marshal.ReleaseComObject(device); }
-        }
-        catch (Exception ex) { Log.Write($"mute: {ex.Message}"); return null; }
-        finally { Marshal.ReleaseComObject(enumerator); }
-    }
-
+    /// <summary>Undoes a mute left behind by 2.7.3 or older (see Settings.PendingUnmute). Nothing here mutes.</summary>
     public static void Unmute(string endpointId)
     {
         var enumerator = NewEnumerator();
