@@ -9,7 +9,7 @@
 // Every connection: "HELLO2 pcId nonceP" -> "CHALLENGE macId nonceM proofMac" -> "PROVE proofPc".
 // After that every line is "E <seq> <AES-GCM sealed payload>", so nobody else on the network can read
 // messages, send commands or replay old ones. Payloads: CALL-START, CALL-END, PING/PONG, HANDOFF yes|no, WANT,
-// TAKE, LOCK v ms, STATE has L R C playing, VIA auto|wifi|bluetooth ms, UNPAIR.
+// TAKE, LOCK v ms, STATE has L R C playing call, VIA auto|wifi|bluetooth ms, UNPAIR.
 // Unknown payloads are ignored, so an older app on the other side keeps working.
 
 import Foundation
@@ -172,7 +172,7 @@ enum LocalNetwork {
 }
 
 /// playing = the PC is playing sound through the AirPods right now.
-struct PeerState { let hasAirPods: Bool; let left: Int?; let right: Int?; let caseLevel: Int?; let at: Date; var playing = false }
+struct PeerState { let hasAirPods: Bool; let left: Int?; let right: Int?; let caseLevel: Int?; let at: Date; var playing = false; var inCall = false }
 
 struct PairRequest: Identifiable, Equatable { let id: String; let pcName: String; let code: String }
 
@@ -591,7 +591,7 @@ final class PCLink {
         case "STATE" where a.count >= 5:
             func n(_ s: String) -> Int? { Int(s).flatMap { $0 >= 0 && $0 <= 100 ? $0 : nil } }
             let st = PeerState(hasAirPods: a[1] == "1", left: n(a[2]), right: n(a[3]), caseLevel: n(a[4]), at: Date(),
-                               playing: a.count >= 6 && a[5] == "1")
+                               playing: a.count >= 6 && a[5] == "1", inCall: a.count >= 7 && a[6] == "1")
             DispatchQueue.main.async { self.onPeerState(st) }
         case "VIA" where a.count >= 3:
             if let t = Double(a[2]), a[1] == "auto" || a[1] == "wifi" || a[1] == "bluetooth" { let v = a[1]; DispatchQueue.main.async { self.onVia(v, t) } }

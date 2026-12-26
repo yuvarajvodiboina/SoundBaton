@@ -213,10 +213,10 @@ func runLinkServerTests() {
         guard let (pc, s) = session() else { check(false, "handshake: the Mac proves it holds the key"); return }
         check(true, "handshake: the Mac proves it holds the key")
         check(waitFor { onMain { !link.peers.isEmpty } }, "the PC shows as online")
-        pc.send(signed(s, 1, "STATE 1 50 60 170 1"))
+        pc.send(signed(s, 1, "STATE 1 50 60 170 1 1"))
         check(waitFor { seen.state != nil }, "signed STATE arrives")
         if let st = seen.state {
-            check(st.hasAirPods && st.left == 50 && st.right == 60 && st.caseLevel == nil && st.playing, "STATE values (and 170% refused)")
+            check(st.hasAirPods && st.left == 50 && st.right == 60 && st.caseLevel == nil && st.playing && st.inCall, "STATE values (and 170% refused)")
         }
         pc.send(signed(s, 2, "LOCK pc 1765432100000"))
         check(waitFor { seen.lockMsg?.0 == "pc" && seen.lockMsg?.1 == 1765432100000 }, "signed LOCK arrives")
@@ -298,14 +298,15 @@ func runLinkServerTests() {
         LinkKeys.save(quietKey, for: quietId)
         let quietDefaults = MemoryDefaults(suiteName: nil)!
         quietDefaults.set([quietId: "Quiet PC"], forKey: "pairedPCs")
+        let port2 = port - 20000                                 // away from the ports of tests running at the same time
         let link2 = onMain { () -> PCLink in
-            let l = PCLink(defaults: quietDefaults, tcpPort: port + 1, pingEvery: 0.2)
+            let l = PCLink(defaults: quietDefaults, tcpPort: port2, pingEvery: 0.2)
             l.start(discovery: false, bluetooth: false)
             return l
         }
-        _ = waitFor(3) { TestPC(port: port + 1) != nil }
+        _ = waitFor(3) { TestPC(port: port2) != nil }
         func quietSession() -> (TestPC, Data)? {
-            guard let pc = TestPC(port: port + 1) else { return nil }
+            guard let pc = TestPC(port: port2) else { return nil }
             let nP = LinkCrypto.random(16)
             pc.send("HELLO2 \(quietId) \(nP)")
             let c = (pc.line() ?? "").split(separator: " ").map(String.init)

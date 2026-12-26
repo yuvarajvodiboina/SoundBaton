@@ -74,6 +74,7 @@ check(!Updater.verify(manifest, signature: "not base64!"), "garbage signature re
 check(Updater.newer("2.7.1", than: "2.7.0") && Updater.newer("2.10.0", than: "2.9.9") && Updater.newer("3.0", than: "2.99.99"), "newer versions")
 check(!Updater.newer("2.7.0", than: "2.7.0") && !Updater.newer("2.6.9", than: "2.7.0") && !Updater.newer("2.7", than: "2.7.0"), "same or older versions")
 
+runSoundRunsTests()
 runLinkServerTests()
 
 print("\(passed) passed, \(failed) failed")
