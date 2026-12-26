@@ -16,10 +16,11 @@ internal sealed class TrayApp : ApplicationContext
     private readonly HotkeyWindow _hotkey;
     private readonly SynchronizationContext _ui;
     private readonly Icon _iconOn, _iconOff;
-    private Updater? _updater;                  // what clicking the current notice does
+    private Updater? _updater;
     private AppWindow? _window;
     private SetupWindow? _setup;
     private DateTime _lastUiUpdate = DateTime.MinValue;
+    private bool _uiUpdateQueued;
 
     public TrayApp(Settings settings, bool startHidden)
     {
@@ -106,7 +107,14 @@ internal sealed class TrayApp : ApplicationContext
     private void UpdateTray()
     {
         if (_exiting) return;   // callbacks can still be queued while we shut down
-        if (DateTime.UtcNow - _lastUiUpdate < TimeSpan.FromMilliseconds(500)) return;
+        if (DateTime.UtcNow - _lastUiUpdate < TimeSpan.FromMilliseconds(500))
+        {
+            // Too soon after the last one: do it in a moment, so the tray never stays on an old state.
+            if (_uiUpdateQueued) return;
+            _uiUpdateQueued = true;
+            Task.Delay(550).ContinueWith(_ => _ui.Post(_ => { _uiUpdateQueued = false; UpdateTray(); }, null));
+            return;
+        }
         _lastUiUpdate = DateTime.UtcNow;
 
         bool on = _engine.Connected;
