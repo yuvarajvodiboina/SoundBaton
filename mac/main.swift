@@ -143,11 +143,13 @@ enum Audio {
 
     /// Bluetooth audio devices have UIDs like "20-52-1D-7F-7A-87:output"; match on the hardware address,
     /// because macOS may show the same AirPods under different names.
-    static func setDefaultOutput(btAddress: String) -> Bool {
+    static func isDevice(_ dev: AudioDeviceID, btAddress: String) -> Bool {
         let want = btAddress.lowercased().filter(\.isHexDigit)
-        guard !want.isEmpty, var id = allDevices().first(where: {
-            hasOutput($0) && (uid($0)?.lowercased().filter(\.isHexDigit).contains(want) ?? false)
-        }) else { return false }
+        return !want.isEmpty && (uid(dev)?.lowercased().filter(\.isHexDigit).contains(want) ?? false)
+    }
+
+    static func setDefaultOutput(btAddress: String) -> Bool {
+        guard var id = allDevices().first(where: { hasOutput($0) && isDevice($0, btAddress: btAddress) }) else { return false }
         var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
                                               mScope: kAudioObjectPropertyScopeGlobal,
                                               mElement: kAudioObjectPropertyElementMain)
@@ -256,9 +258,28 @@ enum AirPodsModels {
     }
 
     private static var cache: (at: Date, ids: [String: (vendor: Int, product: Int)])?
-    /// Vendor/product IDs of paired Bluetooth devices by address ("20:52:1D:7F:7A:87"), from system_profiler.
+    private static var refreshing = false
+    /// Vendor/product IDs of paired Bluetooth devices by address ("20:52:1D:7F:7A:87"). Main thread only.
+    /// Reading them takes a moment, so after the first time that happens in the background and this
+    /// answers with what it knew.
     static func pairedIDs() -> [String: (vendor: Int, product: Int)] {
-        if let c = cache, Date().timeIntervalSince(c.at) < 120 { return c.ids }
+        guard let c = cache else {
+            let ids = readPairedIDs()
+            cache = (Date(), ids)
+            return ids
+        }
+        if Date().timeIntervalSince(c.at) >= 120, !refreshing {
+            refreshing = true
+            DispatchQueue.global(qos: .utility).async {
+                let ids = readPairedIDs()
+                DispatchQueue.main.async { cache = (Date(), ids); refreshing = false }
+            }
+        }
+        return c.ids
+    }
+
+    /// Asks system_profiler.
+    private static func readPairedIDs() -> [String: (vendor: Int, product: Int)] {
         var out: [String: (vendor: Int, product: Int)] = [:]
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/sbin/system_profiler")
@@ -281,7 +302,6 @@ enum AirPodsModels {
                 }
             }
         }
-        cache = (Date(), out)
         return out
     }
 }
@@ -431,10 +451,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private var runStart: Date?                 // start of the current stretch of audio
     private var lastPlaying = Date.distantPast  // last tick that had audio
     private var attemptedRun: Date?             // run we already tried to switch for
+    private var waitLoggedFor: Date?            // run we said "waiting" about
+    private var onAirPodsAt = Date.distantPast  // this Mac's sound output last seen being the AirPods
+    private var airPodsSoundAt = Date.distantPast   // ... with an app playing
     private var autoRetryAt = Date.distantPast   // after a failed switch on play: not again until then
     private var runApp: String?                 // app that started the current stretch of audio
     private var lostAt = Date.distantPast       // when the AirPods last left this Mac
     private var playingWhenLost = false
+    /// This Mac's sound is going to the AirPods (or was, a moment ago). When you've picked another
+    /// output yourself, what plays there is none of SoundBaton's business: it's never paused.
+    private var soundGoesToAirPods: Bool { Date().timeIntervalSince(onAirPodsAt) < 2.5 }
     private let link = PCLink()
     private var callActive = false
     private var callOrigin: String?              // "pc" or "mac": where the AirPods were before the call
@@ -566,7 +592,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         model.ignoredApps = Audio.ignoredApps
         updater = Updater(busy: { [weak self] in
             guard let self, let d = self.device() else { return false }
-            return d.isConnected() && Date().timeIntervalSince(self.lastPlaying) < 120
+            return d.isConnected() && Date().timeIntervalSince(self.airPodsSoundAt) < 120
         })
         updater?.onStatus = { [weak self] s in if !s.isEmpty { self?.model.updateStatus = s } }
         updater?.onNotice = { [weak self] s in self?.notice(s) }
@@ -735,17 +761,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         return (read("batteryPercentLeft"), read("batteryPercentRight"), read("batteryPercentCase"), read("batteryPercentSingle"))
     }
 
-    /// Opens the Bluetooth link and routes Mac audio to it. Blocks for up to ~10 s.
+    /// Opens the Bluetooth link and routes Mac audio to it. Blocks: 1-3 s when the AirPods answer, about
+    /// 20 s (macOS' own limit) when they don't.
     private func connectBlocking(_ d: IOBluetoothDevice) -> Bool {
         let address = d.addressString ?? ""
         let r = d.openConnection()
         Log.write("openConnection(\(d.name ?? "?")) -> \(r)")
         let started = Date()
-        for _ in 0..<60 {
-            if d.isConnected(), Audio.setDefaultOutput(btAddress: address) {
-                Log.write(String(format: "sound output -> AirPods (%.1f s)", Date().timeIntervalSince(started)))
-                return true
-            }
+        for i in 0..<60 {
+            if d.isConnected() {
+                if Audio.setDefaultOutput(btAddress: address) {
+                    Log.write(String(format: "sound output -> AirPods (%.1f s)", Date().timeIntervalSince(started)))
+                    return true
+                }
+            } else if r != kIOReturnSuccess, i >= 5 { return false }   // they didn't answer: nothing to wait for
             Thread.sleep(forTimeInterval: 0.15)
         }
         return d.isConnected()
@@ -851,7 +880,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         guard !link.peers.isEmpty else { return }
         let b = connected ? (model.left ?? model.single ?? -1, model.right ?? model.single ?? -1, model.caseLevel ?? -1) : (-1, -1, -1)
         let now = Date()
-        let playingHere = connected && now.timeIntervalSince(lastPlaying) < 4
+        let playingHere = connected && now.timeIntervalSince(airPodsSoundAt) < 4
         let s = "STATE \(connected ? 1 : 0) \(b.0) \(b.1) \(b.2) \(playingHere ? 1 : 0)"
         if s != sentState || now.timeIntervalSince(sentStateAt) > 10 { sentState = s; sentStateAt = now; link.send(s) }
     }
@@ -931,7 +960,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 lockRetryAt = now.addingTimeInterval(1.5)
                 lostAt = now
                 // Audio playing right now belongs to the old connection: it must not pull them back.
-                playingWhenLost = now.timeIntervalSince(lastPlaying) < gapSeconds
+                playingWhenLost = soundGoesToAirPods && now.timeIntervalSince(lastPlaying) < gapSeconds
                 if playingWhenLost, pauseOnLeave, !busy { pauseAfterLoss() }
             }
         } else if window?.isVisible == true || popover.isShown, now.timeIntervalSince(lastModelRefresh) > 3 {
@@ -949,7 +978,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         // Release after a stretch of silence, so the PC or iPhone can take them easily.
         if connected, idleReleaseMinutes > 0, lockTo != "mac", !callActive, !busy,
-           now.timeIntervalSince(max(lastPlaying, connectedSince)) > idleReleaseMinutes * 60 {
+           now.timeIntervalSince(max(airPodsSoundAt, connectedSince)) > idleReleaseMinutes * 60 {
             Log.write("Mac silent for \(Int(idleReleaseMinutes)) min -> releasing the AirPods")
             busy = true
             DispatchQueue.global().async { d.closeConnection(); DispatchQueue.main.async { self.busy = false; self.refreshModel() } }
@@ -980,6 +1009,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         } else if now.timeIntervalSince(lastPlaying) > gapSeconds {
             runStart = nil
         }
+        if connected, let out = Audio.defaultOutputDevice(), Audio.isDevice(out, btAddress: d.addressString ?? "") {
+            onAirPodsAt = now
+            if playing { airPodsSoundAt = now }
+        }
 
         guard autoSwitch, lockTo != "pc", !busy, !connected, !callActive, playing, let start = runStart else { return }
         // Only a stretch of audio that STARTED after the AirPods left this Mac counts, once per
@@ -987,15 +1020,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         // (A pause of 2 s or more, then play again, is a new stretch.)
         guard start > lostAt, attemptedRun != start,
               now.timeIntervalSince(start) >= triggerSeconds else { return }
-        attemptedRun = start
-        if let a = runApp { model.lastTrigger = a }
-        // The last try just failed (AirPods in their case, or busy with another device): every
-        // try blocks for half a minute, so don't go again for every new sound straight away.
-        if now < autoRetryAt {
-            Log.write("\(runApp ?? "This Mac") started playing -> not trying yet, the last try failed a moment ago")
+        let app = runApp ?? "This Mac"
+        let pcHasThem = !link.peers.isEmpty && (peerState.map { $0.hasAirPods && now.timeIntervalSince($0.at) < 30 } ?? false)
+        // The last try just failed (AirPods in their case, or busy with another device): not again for
+        // every new sound straight away. What's still playing when the wait is over gets its turn then.
+        // (On the PC they're certainly out of the case, so there's nothing to wait for.)
+        if now < autoRetryAt, !pcHasThem {
+            if waitLoggedFor != start { waitLoggedFor = start; Log.write("\(app) started playing -> waiting, the last try failed a moment ago") }
             return
         }
-        connect(d, reason: "\(runApp ?? "This Mac") started playing") { [weak self] ok in
+        attemptedRun = start
+        // Had to wait, and the PC started playing through them meanwhile: last to play wins.
+        if now.timeIntervalSince(start) > 3, pcHasThem, peerState?.playing == true {
+            Log.write("\(app) was playing first, the PC is using the AirPods now -> leaving them there")
+            return
+        }
+        model.lastTrigger = runApp ?? model.lastTrigger
+        connect(d, reason: "\(app) started playing") { [weak self] ok in
             self?.autoRetryAt = ok ? .distantPast : Date().addingTimeInterval(60)
         }
     }
@@ -1011,7 +1052,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             // Already on the Mac: Apple moves them to the iPhone if you answer there. Pause the Mac
             // and remember to bring them back and resume afterwards.
             callOrigin = "mac"
-            if Audio.playingApps().map({ !$0.isEmpty }) ?? false {
+            if soundGoesToAirPods, Audio.playingApps().map({ !$0.isEmpty }) ?? false {
                 Media.pause(); macPausedForCall = true
                 Log.write("call: paused this Mac")
             }
@@ -1088,13 +1129,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         model.lastEvent = v == "off" ? "Automatic switching" : "AirPods locked to \(lockName(v))"
     }
 
-    /// The PC started playing and is about to connect: pause here and let go straight away.
     /// "Send to PC": let go here, then tell the PC to connect them.
     private func sendToPC() {
         guard let d = device(), d.isConnected(), !link.peers.isEmpty, !busy else { return }
         if lockTo != "off" { setLock("off") }
         Log.write("You sent the AirPods to the PC")
-        if Audio.playingApps().map({ !$0.isEmpty }) ?? false { Media.pause() }
+        if soundGoesToAirPods, Audio.playingApps().map({ !$0.isEmpty }) ?? false { Media.pause() }
         lostAt = Date()
         attemptedRun = runStart              // the sound playing now must not pull them back
         busy = true
@@ -1126,9 +1166,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if r != noErr { Log.write("shortcut ⌃⌥A unavailable (\(r))") }
     }
 
+    /// The PC started playing and is about to connect: pause here and let go straight away.
     private func releaseForPC() {
         guard model.setupDone, !callActive, !busy, lockTo != "mac", let d = device(), d.isConnected() else { return }
-        let playing = Audio.playingApps().map { !$0.isEmpty } ?? false
+        let playing = soundGoesToAirPods && Audio.playingApps().map { !$0.isEmpty } ?? false
         Log.write("PC wants the AirPods -> \(playing && pauseOnLeave ? "pausing and " : "")letting go")
         if playing && pauseOnLeave { Media.pause() }
         lostAt = Date()
