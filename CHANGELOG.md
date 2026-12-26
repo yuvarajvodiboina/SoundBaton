@@ -10,7 +10,12 @@ Every release of SoundBaton, newest first. Each version is the same for the Mac 
 - The AirPods come to the PC only when they're in your ears. In the case or on the desk, the PC's
   sound stays where it is and nothing is touched. Press play first and put them in after, and they
   still come over.
-- If you start playing on the Mac while the PC is still connecting, the PC stops trying.
+- A game or playlist that goes quiet for a few seconds no longer pulls the AirPods back from the Mac.
+- Something playing in the background no longer hides the video you start next to it.
+- With Automatic Ear Detection turned off on the iPhone, switching still works.
+- If you start playing on the Mac, or your iPhone rings, while the PC is still connecting, the PC
+  stops trying.
+- If the Mac goes to sleep during an iPhone call, the PC no longer waits for that call for ever.
 - Switching back and forth quickly no longer has to wait 20 seconds.
 - Turning Bluetooth off and on, or waking the PC from sleep, no longer stops the battery display.
 - A constantly playing ignored app (an emulator, say) no longer hides the apps next to it.
@@ -20,10 +25,17 @@ Every release of SoundBaton, newest first. Each version is the same for the Mac 
 ### Mac
 - A video you start right after a failed switch now gets its turn, instead of being skipped.
 - A failed try ends about 9 seconds sooner.
+- An app that keeps a sound stream open all day no longer stops the others from switching.
 - A PC that went to sleep no longer keeps showing as online.
 - The app no longer stops for a moment every two minutes.
 
 ### Both
+- Message dings (WhatsApp, Slack, Teams, Discord, Mail and others) no longer take the AirPods.
+- A call on one computer (Teams, Zoom, Discord, a browser meeting) keeps the AirPods until it's over.
+  Both computers need 2.7.4 for this.
+- If a computer can't connect the AirPods, the other one gets them back, instead of them ending up
+  on neither.
+- AirPods 5 are recognised under any name.
 - When the AirPods move away, only what was playing through them pauses. Sound you sent to other
   speakers carries on.
 

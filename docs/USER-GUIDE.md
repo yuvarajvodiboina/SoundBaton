@@ -23,7 +23,8 @@ The AirPods have to be paired with each computer once, the normal way:
 - **Mac:** usually done already. If not: open the case near the Mac, then
   **System Settings › Bluetooth** and connect them.
 - **Windows:** **Settings › Bluetooth & devices › Add device › Bluetooth**. Open the case, hold the
-  button on the back until the light flashes white, then pick the AirPods.
+  button on the back until the light flashes white, then pick the AirPods. AirPods 4, AirPods 5 and
+  AirPods Pro 3 have no button: double-tap the front of the case instead.
 
 ### Install
 
@@ -57,10 +58,18 @@ or the network (**Connect over › Automatic** tries Bluetooth first).
 | Play something on the Mac | Takes the AirPods from the PC and connects them to the Mac |
 | Play something on the PC, with the AirPods in your ears | Takes the AirPods from the Mac and connects them to the PC |
 | Play on one computer while the other is playing through the AirPods | Takes them, and the other computer pauses. To stop that, set Keep AirPods on to the other computer |
+| Take a call on one computer (Teams, Zoom, Discord, a meeting in the browser) | Keeps the AirPods there until the call is over, whatever starts playing on the other one. **Connect** or **Send to** still moves them |
+| Get a message ding | Nothing: a short sound from a chat app doesn't take the AirPods |
 | Your iPhone rings | The computer holding the AirPods lets them go so the iPhone can take the call, then takes them back afterwards (needs **Calls from iPhone** turned on in FaceTime on the Mac) |
 
 Taking them away also **pauses** what was playing through them on the computer that lost them, so it
 doesn't carry on through its speakers.
+
+A video or music switches in 1–2 seconds. On Windows, apps without media controls, such as games, take
+about a second longer, because SoundBaton first makes sure it isn't just a ding. Calls and voice
+messages in chat apps take a few seconds on both computers, for the same reason.
+
+If a computer can't connect the AirPods it just asked for, the other one takes them back.
 
 ### Switching by hand
 
@@ -132,6 +141,13 @@ devices**. If Windows shows them but they never connect, remove them there and p
 
 **Something switched when it shouldn't have.** **Ignored apps** (on the Mac's **Switching** page,
 in **Settings** on Windows) shows the last app that took the AirPods, with a button to ignore it.
+
+**A website's sound took the AirPods on the Mac.** macOS doesn't tell SoundBaton whether a browser is
+playing a video or a short ding. If one site keeps doing it, turn its sound off in the browser.
+
+**The AirPods switched, but one app still plays through the speakers.** That app has its own output set.
+On Windows, look under **Settings › System › Sound › Volume mixer** and set it to **Default**; Discord,
+Zoom and Teams have an output choice of their own too.
 
 **The PC says the Mac doesn't recognise it.** The Mac was unlinked while the PC was off. On the PC,
 open **Mac link**, choose **Unlink**, then link again.

@@ -12,6 +12,7 @@ your iPhone and Mac.
 - **Automatic switching** between Mac and PC, plus **Send to Mac / Send to PC** and a shortcut
   (⌃⌥A on the Mac, Ctrl+Alt+A on Windows).
 - **Quick:** a switch takes 1–2 seconds, either way.
+- **Ignores message dings,** and never takes the AirPods out of a call on the other computer.
 - **Keep AirPods on** one computer (a lock that both apps share).
 - **iPhone calls:** when your iPhone rings, the AirPods are let go so the iPhone can take them, and
   come back afterwards (needs **Calls from iPhone** on the Mac).
