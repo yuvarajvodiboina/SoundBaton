@@ -39,6 +39,8 @@ final class BLELinkServer: NSObject, CBPeripheralManagerDelegate {
     private var outQ: [(central: CBCentral, chunk: Data, then: (() -> Void)?)] = []
     var onData: (CBCentral, Data) -> Void = { _, _ in }      // on q
     var onGone: (CBCentral) -> Void = { _ in }               // on q: that PC left (or reconnected fresh)
+    var onOff: () -> Void = {}                               // on q: Bluetooth went off, every PC with it
+    private var saidReady = false
 
     init(queue: DispatchQueue, macId: String, macName: String) {
         q = queue
@@ -51,6 +53,8 @@ final class BLELinkServer: NSObject, CBPeripheralManagerDelegate {
         guard p.state == .poweredOn else {
             if p.state == .unauthorized { Log.write("PC link: Bluetooth permission denied, Bluetooth link off") }
             added = false
+            outQ = []
+            onOff()
             return
         }
         guard !added else { return }
@@ -71,7 +75,8 @@ final class BLELinkServer: NSObject, CBPeripheralManagerDelegate {
     }
 
     func peripheralManagerDidStartAdvertising(_ p: CBPeripheralManager, error: Error?) {
-        Log.write(error == nil ? "PC link: Bluetooth link ready" : "PC link: Bluetooth advertising failed: \(error!.localizedDescription)")
+        if let error { Log.write("PC link: Bluetooth advertising failed: \(error.localizedDescription)"); saidReady = false }
+        else if !saidReady { Log.write("PC link: Bluetooth link ready"); saidReady = true }   // once, not after every sleep
     }
 
     func peripheralManager(_ p: CBPeripheralManager, didReceiveWrite requests: [CBATTRequest]) {

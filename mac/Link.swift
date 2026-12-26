@@ -188,6 +188,7 @@ final class PCLink {
         var key: Data?
         var session: Data?
         var sendSeq = 0, recvSeq = 0
+        var unanswered = 0                                   // pings since the PC last said anything
         var pairing = false                                  // the link prompt is showing for it
         let since = Date()
         // Between "PAIR2" and "PAIRPUB": what the PC committed to, and this Mac's key for it.
@@ -224,9 +225,12 @@ final class PCLink {
     var onPairRequest: (PairRequest, @escaping (Bool) -> Void) -> Void = { _, a in a(false) }
     var onPairRequestGone: (String) -> Void = { _ in }
 
-    /// The app uses the defaults; tests pass their own settings store and port.
-    init(defaults: UserDefaults = .standard, tcpPort: UInt16 = 47821) {
+    private let pingEvery: Double
+
+    /// The app uses the defaults; tests pass their own settings store, port and ping interval.
+    init(defaults: UserDefaults = .standard, tcpPort: UInt16 = 47821, pingEvery: Double = 10) {
         self.defaults = defaults
+        self.pingEvery = pingEvery
         self.tcpPort = tcpPort
         let d = defaults
         if let id = d.string(forKey: "macId") { macId = id } else { macId = LinkCrypto.random(8); d.set(macId, forKey: "macId") }
@@ -249,8 +253,8 @@ final class PCLink {
             listener = l
         } catch { Log.write("PC link: can't listen on \(tcpPort): \(error)") }
         let t = DispatchSource.makeTimerSource(queue: q)
-        t.schedule(deadline: .now() + 10, repeating: 10)
-        t.setEventHandler { [weak self] in self?.sendNow("PING") }
+        t.schedule(deadline: .now() + pingEvery, repeating: pingEvery)
+        t.setEventHandler { [weak self] in self?.ping() }
         t.resume()
         pinger = t
     }
@@ -265,6 +269,18 @@ final class PCLink {
         DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
             if let p = self?.pending { self?.pending = nil; p(false) }
         }
+    }
+
+    /// Every 10 s (pingEvery). The PC answers each one, so three in a row without a word means it's gone (asleep,
+    /// out of range) even though nothing said goodbye: stop showing it as online. Counted in pings,
+    /// not seconds, so this Mac's own sleep doesn't count against it.
+    private func ping() {                                      // q
+        for x in conns.values where x.session != nil && x.unanswered >= 3 {
+            Log.write("PC link: no answer from \(x.name)")
+            drop(x.conn)
+        }
+        for id in conns.keys { conns[id]?.unanswered += 1 }
+        sendNow("PING")
     }
 
     func send(_ payload: String) { q.async { self.sendNow(payload) } }
@@ -401,6 +417,12 @@ final class PCLink {
             w.gone = true
             self.drop(w)
         }
+        server.onOff = { [weak self] in
+            guard let self else { return }
+            let all = Array(self.bleWires.values)
+            self.bleWires = [:]
+            for w in all { w.gone = true; self.drop(w) }
+        }
         server.start()
         ble = server
     }
@@ -417,6 +439,7 @@ final class PCLink {
                 drop(c); return
             }
             x.recvSeq = seq
+            x.unanswered = 0
             conns[id] = x
             payload(text, from: x)
             return
@@ -446,6 +469,7 @@ final class PCLink {
                 drop(c); return
             }
             x.session = LinkCrypto.hmac(key, "session", x.nonceP, x.nonceM)
+            x.unanswered = 0
             conns[id] = x
             // The PC only keeps one connection: an older session from it is dead (sleep, new network)
             // and would otherwise linger until TCP gives up, doubling every message and the peer count.

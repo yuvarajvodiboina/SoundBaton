@@ -291,6 +291,36 @@ func runLinkServerTests() {
         soon.send("PAIR2 1122334455667788 \(name) \(LinkCrypto.commit(pub(P256.KeyAgreement.PrivateKey())))")
         same(soon.line() ?? "(nothing)", "PAIRBUSY", "a new request right after declining waits")
         check(onMain { link.pairedPCs["1122334455667788"] == nil }, "a declined PC isn't linked")
+
+        // A PC that goes silent (asleep, out of range) without a goodbye stops showing as online; one
+        // that answers its pings stays. A second server, pinging every 0.2 s.
+        let quietId = "00112233445566aa", quietKey = Data(repeating: 9, count: 32)
+        LinkKeys.save(quietKey, for: quietId)
+        let quietDefaults = MemoryDefaults(suiteName: nil)!
+        quietDefaults.set([quietId: "Quiet PC"], forKey: "pairedPCs")
+        let link2 = onMain { () -> PCLink in
+            let l = PCLink(defaults: quietDefaults, tcpPort: port + 1, pingEvery: 0.2)
+            l.start(discovery: false, bluetooth: false)
+            return l
+        }
+        _ = waitFor(3) { TestPC(port: port + 1) != nil }
+        func quietSession() -> (TestPC, Data)? {
+            guard let pc = TestPC(port: port + 1) else { return nil }
+            let nP = LinkCrypto.random(16)
+            pc.send("HELLO2 \(quietId) \(nP)")
+            let c = (pc.line() ?? "").split(separator: " ").map(String.init)
+            guard c.count == 4 else { return nil }
+            pc.send("PROVE \(LinkCrypto.hex(LinkCrypto.hmac(quietKey, "pc", nP, c[2])))")
+            return (pc, LinkCrypto.hmac(quietKey, "session", nP, c[2]))
+        }
+        if let (alive, k) = quietSession() {
+            var seq = 0
+            let end = Date().addingTimeInterval(1.6)          // eight pings
+            while Date() < end, alive.line(timeout: 1) != nil { seq += 1; alive.send(signed(k, seq, "PONG")) }
+            check(seq >= 6 && onMain { link2.peers == ["Quiet PC"] }, "a PC that answers its pings stays online")
+            check(alive.closedByServer(timeout: 2), "once it goes silent it's disconnected")
+            check(waitFor { onMain { link2.peers.isEmpty } }, "and no longer shows as online")
+        } else { check(false, "session with the second server") }
     }
     while !done { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
 }
