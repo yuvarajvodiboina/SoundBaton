@@ -19,7 +19,7 @@ your iPhone and Mac.
   the other last read); low-battery notices.
 - **Pauses** what was playing when the AirPods move away, so it doesn't carry on through the speakers.
 - **Ignored apps:** emulators and virtual machines never trigger a switch; add your own.
-- On Windows, your **own headset** (USB or wired) is left alone and never muted. Only when you're wearing the AirPods does the PC's sound move to them.
+- **Only touches the AirPods.** On Windows, the PC's sound moves to them only when they're in your ears; your speakers, monitor and other headsets are never muted or changed.
 - The two computers talk over **Bluetooth or Wi-Fi** (Automatic tries Bluetooth first).
 - **Signed self-updates** from this repository's releases.
 

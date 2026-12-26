@@ -55,12 +55,12 @@ or the network (**Connect over › Automatic** tries Bluetooth first).
 | You do | SoundBaton does |
 |---|---|
 | Play something on the Mac | Takes the AirPods from the PC and connects them to the Mac |
-| Play something on the PC | Takes the AirPods from the Mac and connects them to the PC |
+| Play something on the PC, with the AirPods in your ears | Takes the AirPods from the Mac and connects them to the PC |
 | Play on one computer while the other is playing through the AirPods | Takes them, and the other computer pauses. To stop that, set Keep AirPods on to the other computer |
 | Your iPhone rings | The computer holding the AirPods lets them go so the iPhone can take the call, then takes them back afterwards (needs **Calls from iPhone** turned on in FaceTime on the Mac) |
 
-Taking them away also **pauses** what was playing on the computer that lost them, so it doesn't
-carry on through its speakers.
+Taking them away also **pauses** what was playing through them on the computer that lost them, so it
+doesn't carry on through its speakers.
 
 ### Switching by hand
 
@@ -105,8 +105,10 @@ Mac: **Switching** and **Windows PC** pages. Windows: **Settings** and **Mac lin
 | Notifications | **Send a test** shows one. If macOS won't let SoundBaton use Notification Center, it shows its own banner at the top right instead. On Windows, check Do not disturb if none appear |
 | Start with Windows / Open at login | Starts SoundBaton when you sign in |
 
-On Windows, a USB or wired headset of your own is left alone and never muted. Only when you're
-wearing the AirPods near the PC does its sound move to them (nobody wears both at once).
+On Windows, sound moves to the AirPods only when they're in your ears (or, for AirPods Max, out near
+the PC). Press play first and put them in after, and they still come over, for up to 45 seconds. With
+the AirPods in their case or on the desk, nothing happens: your speakers, monitor and other headsets
+play as usual, and SoundBaton never mutes them, changes them or pauses what plays on them.
 
 ## 4. Updates
 
