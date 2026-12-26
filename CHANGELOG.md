@@ -2,6 +2,31 @@
 
 Every release of SoundBaton, newest first. Each version is the same for the Mac and Windows apps.
 
+## 2.7.4 (2026-12-26)
+
+### Windows
+- SoundBaton no longer mutes your speakers or monitor. It used to mute the PC's sound for up to
+  5 seconds at every automatic switch, even when the AirPods were in their case.
+- The AirPods come to the PC only when they're in your ears. In the case or on the desk, the PC's
+  sound stays where it is and nothing is touched. Press play first and put them in after, and they
+  still come over.
+- If you start playing on the Mac while the PC is still connecting, the PC stops trying.
+- Switching back and forth quickly no longer has to wait 20 seconds.
+- Turning Bluetooth off and on, or waking the PC from sleep, no longer stops the battery display.
+- A constantly playing ignored app (an emulator, say) no longer hides the apps next to it.
+- The "couldn't switch" notice shows once, not every few minutes.
+- The tray icon and its text no longer stay on an old state.
+
+### Mac
+- A video you start right after a failed switch now gets its turn, instead of being skipped.
+- A failed try ends about 9 seconds sooner.
+- A PC that went to sleep no longer keeps showing as online.
+- The app no longer stops for a moment every two minutes.
+
+### Both
+- When the AirPods move away, only what was playing through them pauses. Sound you sent to other
+  speakers carries on.
+
 ## 2.7.3 (2026-12-21)
 
 - Mac: updates now install from the same SoundBaton.dmg you install from, opened in the background,
