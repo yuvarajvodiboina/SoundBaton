@@ -112,7 +112,7 @@ Tests (link crypto checked against shared reference values, so the two apps stay
 local-network check; release signature check). CI runs both on every push and before every release:
 
 ```bash
-dotnet run --project tests/windows   # any OS with the .NET 10 SDK
+tests/windows/run.sh                 # any OS with the .NET 10 SDK
 tests/mac/run.sh                     # Mac
 ```
 

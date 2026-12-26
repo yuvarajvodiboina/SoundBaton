@@ -28,7 +28,8 @@ jobs:
           size=$(wc -c < out/SoundBaton.exe)
           [ "$size" -gt 40000000 ] || { echo "SoundBaton.exe is only $size bytes: .NET isn't bundled"; exit 1; }
       - name: Test
-        run: dotnet run --project tests/windows -c Release
+        shell: bash
+        run: tests/windows/run.sh
       - name: Version
         shell: bash
         run: echo "APP_VERSION=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' windows/SoundBaton.csproj)" >> "$GITHUB_ENV"
