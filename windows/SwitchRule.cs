@@ -56,7 +56,12 @@ internal sealed class SwitchRule
             // Two pairs of the same model nearby take turns, so "worn" a moment ago still counts.
             if (now - _nearWorn < TimeSpan.FromSeconds(10)) return Take.Yes;
             if (_near is { } n && now - n.At < Fresh)
-                return n.Where == Where.Worn || n.Where == Where.Out && !needWorn ? Take.Yes : Take.No;
+            {
+                if (n.Where == Where.Worn || n.Where == Where.Out && !needWorn) return Take.Yes;
+                // Your head weakens the signal: strong from the desk, then silent, and now weaker ones
+                // from an ear are most likely yours, just put in. (Still on the desk, they'd still be strong.)
+                return _farWorn - n.At > TimeSpan.FromSeconds(10) ? Take.Maybe : Take.No;
+            }
             if (macHasThem) return Take.Yes;
             if (now - _farWorn < Fresh || !needWorn && now - _farOut < Fresh) return Take.Maybe;
             return bleWorks ? Take.No : Take.Maybe;

@@ -108,6 +108,8 @@ Check(When(Heard(At(openCase, -40, 0), At(onDesk, -40, 3), At(inEars, -44, 6)), 
 Check(When(Heard(At(inEars, -44, 0), At(onDesk, -45, 2)), 3) == Take.Yes, "rule: another pair of the same model on the desk doesn't stop yours");
 Check(When(Heard(At(onDesk, -72, 0)), 1) == Take.No, "rule: a stranger's pair in range -> nothing happens");
 Check(When(Heard(At(inEars, -72, 0)), 1) == Take.Maybe, "rule: a weak signal in someone's ears -> only maybe");
+Check(When(Heard(At(onDesk, -40, 0), At(inEars, -62, 12)), 13) == Take.Maybe, "rule: strong from the desk, then weaker from your ears -> maybe");
+Check(When(Heard(At(onDesk, -40, 0), At(inEars, -72, 12), At(onDesk, -40, 13)), 14) == Take.No, "rule: yours still on the desk while a stranger wears theirs -> they don't");
 Check(When(Heard(), 0, mac: true) == Take.Yes && When(Heard(At(onDesk, -40, 0)), 1, mac: true) == Take.No, "rule: connected to the Mac -> they come, unless they're lying here on the desk");
 Check(When(Heard(), 0, ble: false) == Take.Maybe, "rule: no Bluetooth LE -> only maybe");
 Check(When(Heard(At(onDesk, -40, 0)), 1, needWorn: false) == Take.Yes && When(Heard(At(openCase, -40, 0)), 1, needWorn: false) == Take.No
