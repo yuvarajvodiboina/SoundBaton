@@ -10,10 +10,6 @@ namespace SoundBaton;
 /// <summary>A Mac running SoundBaton: found on the network (EndPoint) or over Bluetooth (BleAddress).</summary>
 internal sealed record FoundMac(string Id, string Name, IPEndPoint? EndPoint, ulong BleAddress = 0);
 
-/// <summary>What SoundBaton on the Mac last reported: whether it has the AirPods, and the battery it reads.</summary>
-/// <summary>Playing = the other computer is playing sound through the AirPods right now.</summary>
-internal sealed record PeerState(bool HasAirPods, int Left, int Right, int Case, DateTime At, bool Playing = false);
-
 /// <summary>
 /// Secure link to SoundBaton on the Mac, over Wi-Fi (TCP) or Bluetooth LE (BleStream); "Automatic" tries Bluetooth first. The PC only makes OUTGOING connections, so no
 /// Windows Firewall rule is needed.
@@ -23,7 +19,7 @@ internal sealed record PeerState(bool HasAirPods, int Left, int Right, int Case,
 ///              SHA-256 of pcPub, sent first); both screens show a 6-digit code; you approve on the Mac → "PAIROK proof".
 ///   Every connection: "HELLO2 pcId nonceP" → "CHALLENGE macId nonceM proofMac" → "PROVE proofPc".
 ///   Then every line is "E seq sealed" (AES-GCM with the session key); payloads: CALL-START, CALL-END, PING/PONG,
-///   HANDOFF yes|no, WANT, TAKE, LOCK v ms, STATE has L R C playing, VIA auto|wifi|bluetooth ms, UNPAIR.
+///   HANDOFF yes|no, WANT, TAKE, LOCK v ms, STATE has L R C playing call, VIA auto|wifi|bluetooth ms, UNPAIR.
 ///   Unknown payloads are ignored, so an older app on the other side keeps working.
 ///   Lines are capped at 16 KB (LinkText.ReadLineMax).
 /// </summary>
@@ -355,7 +351,6 @@ internal sealed class MacLink : IDisposable
                 Send(handed ? "HANDOFF yes" : "HANDOFF no");
                 break;
             case "CALL-END":
-                Log.Write("Mac: iPhone call ended");
                 try { _onCallEnd(); } catch (Exception ex) { Log.Write($"call end: {ex.Message}"); }
                 break;
             case "PING":
@@ -371,7 +366,7 @@ internal sealed class MacLink : IDisposable
                 LockReceived?.Invoke(a[1], t);
                 break;
             case "STATE" when a.Length >= 5:
-                PeerStateReceived?.Invoke(new PeerState(a[1] == "1", LinkText.Percent(a[2]), LinkText.Percent(a[3]), LinkText.Percent(a[4]), DateTime.UtcNow, a.Length >= 6 && a[5] == "1"));
+                PeerStateReceived?.Invoke(PeerState.Parse(a));
                 break;
             case "VIA" when a.Length >= 3 && LinkText.TryNumber(a[2], out var vt) && (a[1] == "auto" || a[1] == "wifi" || a[1] == "bluetooth"):
                 if (vt > _s.LinkViaTime)

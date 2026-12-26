@@ -10,34 +10,38 @@ internal sealed class Engine : IDisposable
 {
     private readonly Settings _s;
     private readonly AirPodsBle _ble;
-    private readonly System.Threading.Timer _timer;
+    private readonly IDisposable _timer;
     private const int TickMs = 100;
 
-    private DateTime _soundStart = DateTime.MinValue;   // start of the current run of sound
+    private readonly SoundRuns _runs = new();            // which app just started playing?
     private DateTime _lastSound = DateTime.MinValue;    // last tick with sound
-    private string? _soundApp;                           // app producing the current run of sound
+    private DateTime _mediaCheckAt = DateTime.MinValue;
     private DateTime _lastAttempt = DateTime.MinValue;
     private DateTime _lastEndpointCheck = DateTime.MinValue;
     private int _busy;                                    // 1 while a connect/disconnect runs
     private DateTime _lostAt = DateTime.MinValue;         // when the AirPods last left this PC
     private DateTime _settleUntil = DateTime.MinValue;    // sound starting before this came from letting go
-    private DateTime _attemptedRun = DateTime.MinValue;   // sound run we already tried to switch for
     private DateTime _pauseCheckAt = DateTime.MinValue;
     private readonly SwitchRule _rule = new();            // are the AirPods in your ears?
     private DateTime _maybeRetryAt = DateTime.MinValue;   // after a try on weak evidence failed: not again until then
+    private DateTime _failRetryAt = DateTime.MinValue;    // the same after any failed switch, longer each time ...
+    private int _failsInARow;
+    private DateTime _failedAt = DateTime.MinValue;       // ... unless you've put them in again since
+    private DateTime _callCheckAt = DateTime.MinValue;
+    private string? _pcCall;                              // app on this PC that's in a call through the AirPods
     private DateTime _waitLoggedFor = DateTime.MinValue;  // sound run we said "waiting for the AirPods" about
     private bool _outputWasAirPods;                       // this PC's sound output, last seen while connected
     private DateTime _outputLeftAt = DateTime.MaxValue;   // ... and when it stopped being the AirPods
     private DateTime _airPodsSoundAt = DateTime.MinValue; // something last played through them here
-    private DateTime _bleCheckAt = DateTime.UtcNow.AddSeconds(15);
+    private DateTime _bleCheckAt = Clock.UtcNow.AddSeconds(15);
     private bool _bleWasOff;
-    private DateTime _lastTick = DateTime.UtcNow;
+    private DateTime _lastTick = Clock.UtcNow;
     private DateTime _connectedAt = DateTime.MinValue;    // when the AirPods last came to this PC
 
     private int _bleCount;
     private int _bleTrusted;                               // ... of them close enough to be yours
     private short _bleBestRssi = short.MinValue;
-    private DateTime _bleReportAt = DateTime.UtcNow.AddMinutes(1);
+    private DateTime _bleReportAt = Clock.UtcNow.AddMinutes(1);
     private PodStatus? _lastPods;
 
     public BtAudioEndpoint? Endpoint { get; private set; }
@@ -46,20 +50,21 @@ internal sealed class Engine : IDisposable
     /// here). Null once that's over 10 minutes old: closed in the case they stop broadcasting, and old
     /// numbers would look current.
     /// </summary>
-    public PodStatus? Pods => _lastPods is { } p && DateTime.UtcNow - p.SeenAt < PodsStaleAfter ? p : null;
+    public PodStatus? Pods => _lastPods is { } p && Clock.UtcNow - p.SeenAt < PodsStaleAfter ? p : null;
     public static readonly TimeSpan PodsStaleAfter = TimeSpan.FromMinutes(10);
     public bool Connected => Endpoint?.IsConnected == true;
     /// <summary>Playing through the AirPods on this PC in the last 2 minutes (don't restart for an update now).</summary>
-    public bool ListeningNow => Connected && DateTime.UtcNow - _airPodsSoundAt < TimeSpan.FromMinutes(2);
+    public bool ListeningNow => Connected && Clock.UtcNow - _airPodsSoundAt < TimeSpan.FromMinutes(2);
 
     /// <summary>This PC's sound is going to the AirPods (or was, a moment ago). When you've picked another
     /// output yourself, what plays there is none of SoundBaton's business: it's never paused.</summary>
     private bool SoundGoesToAirPods => _outputWasAirPods
-        && (_outputLeftAt == DateTime.MaxValue || DateTime.UtcNow - _outputLeftAt < TimeSpan.FromSeconds(2.5));
+        && (_outputLeftAt == DateTime.MaxValue || Clock.UtcNow - _outputLeftAt < TimeSpan.FromSeconds(2.5));
 
     /// <summary>The linked Mac says the AirPods are connected to it.</summary>
-    private bool MacHasThem => _link.Connected && MacState is { HasAirPods: true } m && DateTime.UtcNow - m.At < TimeSpan.FromSeconds(30);
+    private bool MacHasThem => _link.Connected && MacState is { HasAirPods: true } m && Clock.UtcNow - m.At < TimeSpan.FromSeconds(30);
     private bool MacIsPlaying => MacHasThem && MacState!.Playing;
+    private bool MacInCall => MacHasThem && MacState!.InCall;
 
     public event Action? StateChanged;
     public event Action<string>? Notify;
@@ -105,11 +110,12 @@ internal sealed class Engine : IDisposable
             Log.Write("unmuted the speakers an older SoundBaton had muted for a switch");
             _s.PendingUnmute = ""; _s.Save();
         }
+        _rule.NoEarDetection = _s.NoEarDetection;
         _ble = new AirPodsBle { MinRssi = settings.MinSignalDbm, IsMine = IsMyModel };
         _ble.StatusReceived += OnPodStatus;
         _ble.Start();
         if (_ble.Error != null) Log.Write($"Bluetooth LE unavailable: {_ble.Error}");
-        _timer = new System.Threading.Timer(_ => Tick(), null, 500, TickMs);
+        _timer = Clock.Every(500, TickMs, Tick);
         _link = new MacLink(settings, OnCallStart, OnCallEnd, OnMacWants);
         _link.TakeReceived += () =>
         {
@@ -145,11 +151,11 @@ internal sealed class Engine : IDisposable
     {
         // Until setup is finished SoundBaton only watches, it doesn't act: no switching,
         // pausing or taking the AirPods. (The Mac link still runs, so setup can link the Mac.)
-        if (!_s.SetupDone) { _lastTick = DateTime.UtcNow; return; }
+        if (!_s.SetupDone) { _lastTick = Clock.UtcNow; return; }
         if (Interlocked.Exchange(ref _inTick, 1) == 1) return; // previous tick still running
         try
         {
-            var now = DateTime.UtcNow;
+            var now = Clock.UtcNow;
 
             // Turning Bluetooth off, or sleep, ends the listening for the AirPods' broadcasts: start it again.
             bool slept = now - _lastTick > TimeSpan.FromSeconds(30);
@@ -176,7 +182,7 @@ internal sealed class Engine : IDisposable
                     if (!was && ep?.IsConnected == true) _connectedAt = now;
                     // Connected: note its hands-free half while Windows lists it (it comes up a moment after stereo).
                     if (ep is { IsConnected: true } up)
-                        Task.Delay(4000).ContinueWith(_ => { try { BluetoothAudio.Parts(up); } catch (Exception ex) { Log.Write($"hands-free lookup: {ex.Message}"); } });
+                        Clock.After(4000, () => { try { BluetoothAudio.Parts(up); } catch (Exception ex) { Log.Write($"hands-free lookup: {ex.Message}"); } });
                     if (was && ep?.IsConnected != true)
                     {
                         // AirPods left this PC (another device took them, or they went in the case).
@@ -200,26 +206,52 @@ internal sealed class Engine : IDisposable
                 _bleCount = 0; _bleTrusted = 0; _bleBestRssi = short.MinValue;
             }
 
-            // Which app (if any) is making sound? Windows system sounds (notification dings) don't count.
-            // Neither do ignored apps: an emulator's constant stream would hide what starts next to it.
-            var (overall, appPeak, app, sessionsWork, output) = BluetoothAudio.Probe(Ignored);
-            float level = sessionsWork ? appPeak : overall;
-            bool sound = level >= _s.SoundThreshold;
-            if (sound)
+            // Which apps are making sound? Windows system sounds (notification dings) don't count, nor do
+            // ignored apps: an emulator's constant stream would hide what starts next to it.
+            var (apps, overall, sessionsWork, output) = BluetoothAudio.Probe(Ignored, _s.SoundThreshold);
+            if (!sessionsWork && overall >= _s.SoundThreshold) apps.Add("PC");
+            bool sound = apps.Count > 0;
+            if (sound) _lastSound = now;
+            if (Connected) _runs.Media(now, null);
+            else if (now >= _mediaCheckAt && (sound || _runs.HeardSince(now.AddSeconds(-60))))
             {
-                if (now - _lastSound > TimeSpan.FromSeconds(1.5)) { _soundStart = now; _soundApp = app; } // new run of sound
-                _lastSound = now;
+                _mediaCheckAt = now.AddMilliseconds(250);
+                _runs.Media(now, MediaControl.Playing());
             }
+            _runs.Heard(now, apps, MacIsPlaying);
             if (Connected && output.Length > 0)
             {
                 if (output == Endpoint!.EndpointId)
                 {
                     _outputWasAirPods = true;
                     _outputLeftAt = DateTime.MaxValue;
-                    if (sound) _airPodsSoundAt = now;
+                    if (sound) { _airPodsSoundAt = now; _rule.PlayingHere(now); }
                 }
                 // (The clock, not "now": Windows' sound can stall for seconds while the AirPods leave.)
-                else if (_outputLeftAt == DateTime.MaxValue) _outputLeftAt = DateTime.UtcNow;
+                else if (_outputLeftAt == DateTime.MaxValue) _outputLeftAt = Clock.UtcNow;
+            }
+            if (_rule.NoEarDetection != _s.NoEarDetection)
+            {
+                _s.NoEarDetection = _rule.NoEarDetection; _s.Save();
+                Log.Write(_s.NoEarDetection ? "the AirPods never say they're in your ears (Automatic Ear Detection is off?) -> out of the case is enough from now on"
+                    : "the AirPods say when they're in your ears again");
+            }
+
+            // In a call with them on this PC? The Mac then leaves them here, whatever starts playing there.
+            if (now >= _callCheckAt)
+            {
+                _callCheckAt = now.AddSeconds(1);
+                var call = Connected && SoundGoesToAirPods ? BluetoothAudio.CallApp() : null;
+                if (call != _pcCall) Log.Write(call != null ? $"{call} is in a call through the AirPods" : "call through the AirPods over");
+                _pcCall = call;
+            }
+            // The call's end can't reach this PC while the link is down (the Mac went to sleep): don't wait for it for ever.
+            if (_link.Connected) _linkSeenAt = now;
+            else if (_inCall && now - _linkSeenAt > TimeSpan.FromMinutes(5))
+            {
+                Log.Write("the Mac has been gone for 5 minutes -> not waiting for its call to end");
+                _inCall = _callHandoff = false;
+                _runs.UseAll();
             }
 
             // Like Apple's switching: when the AirPods leave, stop the PC blasting out of its speakers.
@@ -229,7 +261,7 @@ internal sealed class Engine : IDisposable
                 if (!Connected && !_inCall && now > _skipPauseCheckUntil)
                 {
                     bool wasSounding = sound;
-                    ThreadPool.QueueUserWorkItem(_ =>
+                    Clock.Run(() =>
                     {
                         var paused = MediaControl.PauseAll();
                         if (paused.Count > 0)
@@ -250,7 +282,7 @@ internal sealed class Engine : IDisposable
                 var p = _lastPods != null && now - _lastPods.SeenAt < TimeSpan.FromMinutes(3) ? _lastPods : null;
                 bool playingHere = Connected && now - _airPodsSoundAt < TimeSpan.FromSeconds(4);
                 // Invariant: some regional settings write -1 with a Unicode minus sign.
-                var state = string.Create(CultureInfo.InvariantCulture, $"STATE {(Connected ? 1 : 0)} {p?.Left ?? -1} {p?.Right ?? -1} {p?.Case ?? -1} {(playingHere ? 1 : 0)}");
+                var state = string.Create(CultureInfo.InvariantCulture, $"STATE {(Connected ? 1 : 0)} {p?.Left ?? -1} {p?.Right ?? -1} {p?.Case ?? -1} {(playingHere ? 1 : 0)} {(_pcCall != null ? 1 : 0)}");
                 if ((state != _sentState || now - _sentStateAt > StateRepeat) && _link.Send(state)) { _sentState = state; _sentStateAt = now; }
             }
 
@@ -274,47 +306,51 @@ internal sealed class Engine : IDisposable
 
             if (!Connected && !_inCall && LockTo != "mac")
             {
-                // "Whoever starts playing last wins": only a run of sound that began AFTER the AirPods
-                // left this PC triggers a switch, and only once per run. This prevents ping-pong when
-                // two computers play at the same time.
-                if (sound && _soundStart <= _settleUntil && _soundStart > _lostAt && _soundStart != _attemptedRun)
-                {
-                    _attemptedRun = _soundStart;
-                    Log.Write($"{_soundApp ?? "PC"} sound (level {level:F3}) right after letting go -> ignored, not taking the AirPods back");
-                }
-                bool freshRun = _soundStart > _lostAt && _soundStart > _settleUntil && _soundStart != _attemptedRun;
-                var age = now - _soundStart;
-                if (_s.AutoSwitch && Endpoint != null && sound && freshRun && age >= TimeSpan.FromSeconds(_s.SwitchDelaySeconds)
-                    && now - _lastAttempt > TimeSpan.FromSeconds(_s.CooldownSeconds))
+                // "Whoever starts playing last wins": only an app that started AFTER the AirPods left this
+                // PC brings them back, and only once. This prevents ping-pong when two computers play at
+                // the same time.
+                foreach (var a in _runs.RuleOutUntil(_lostAt, _settleUntil))
+                    Log.Write($"{a} sounds right after letting go -> ignored, not taking the AirPods back");
+                if (_s.AutoSwitch && Endpoint != null
+                    && (now - _lastAttempt > TimeSpan.FromSeconds(_s.CooldownSeconds) || _rule.PutInAt > _lastAttempt)
+                    && _runs.Started(now, _lostAt, _s.SwitchDelaySeconds) is { } run)
                 {
                     // Only the AirPods decide: in your ears, they get this PC's sound. Otherwise it stays
                     // wherever you have it (speakers, a monitor, another headset), and nothing is touched.
-                    var take = _rule.Decide(now, _ble.Error == null, MacHasThem);
+                    var take = _rule.Decide(now, _ble.Error == null, MacHasThem, macPlaying: MacIsPlaying);
                     if (take == Take.Maybe && now < _maybeRetryAt) take = Take.No;
-                    bool late = age > TimeSpan.FromSeconds(3);
-                    if (take != Take.No && late && MacIsPlaying)
+                    if (now < _failRetryAt && _rule.PutInAt < _failedAt && !(MacHasThem && _failsInARow < 3)) take = Take.No;
+                    var age = now - run.Start;
+                    bool late = age > TimeSpan.FromSeconds(3 + _runs.Needs(run.App, _s.SwitchDelaySeconds));
+                    if (take != Take.No && MacInCall)
                     {
-                        _attemptedRun = _soundStart;
-                        Log.Write($"{_soundApp ?? "PC"} was playing before you put the AirPods in, and the Mac is using them -> leaving them there");
+                        run.Used = true;
+                        Log.Write($"{run.App} started playing, but the Mac is in a call with the AirPods -> leaving them there");
+                    }
+                    else if (take != Take.No && late && MacIsPlaying)
+                    {
+                        run.Used = true;
+                        Log.Write($"{run.App} was playing before you put the AirPods in, and the Mac is using them -> leaving them there");
                     }
                     else if (take != Take.No)
                     {
-                        _attemptedRun = _soundStart;
-                        LastTriggerApp = _soundApp ?? "";
-                        Log.Write($"{_soundApp ?? "PC"} started playing (level {level:F3}) -> switching AirPods to this PC{(take == Take.Maybe ? " (not sure they're in reach)" : "")}");
-                        RunConnect(auto: true, why: $"{_soundApp ?? "PC"} started playing", sure: take == Take.Yes);
+                        _runs.UseAll();
+                        LastTriggerApp = run.App;
+                        Log.Write($"{run.App} started playing -> switching AirPods to this PC{(take == Take.Maybe ? " (not sure they're in reach)" : "")}");
+                        RunConnect(auto: true, why: $"{run.App} started playing", sure: take == Take.Yes);
                     }
-                    else if (age > SwitchRule.PutInWindow) _attemptedRun = _soundStart;   // too long ago to count as "just started"
-                    else if (_waitLoggedFor != _soundStart)
+                    // Too long ago to count as "just started". (A chat app that dinged a while back can still ring now.)
+                    else if (now - (SoundRuns.IsChat(run.App) ? run.Since : run.Start) > SwitchRule.PutInWindow) run.Used = true;
+                    else if (_waitLoggedFor != run.Start)
                     {
-                        _waitLoggedFor = _soundStart;   // once per run of sound
-                        Log.Write($"{_soundApp ?? "PC"} playing, {_rule.WhyNot(now)} -> leaving the sound where it is");
+                        _waitLoggedFor = run.Start;   // once per start
+                        Log.Write($"{run.App} playing, {(now < _failRetryAt ? "the last try failed a moment ago" : _rule.WhyNot(now))} -> leaving the sound where it is");
                     }
                 }
             }
             // (Not while locked to this PC, or the lock would take them straight back every few
             // minutes; and not during a call, when they're with the Mac/iPhone anyway.)
-            else if (Connected && !_inCall && LockTo != "pc"
+            else if (Connected && !_inCall && _pcCall == null && LockTo != "pc"
                      && _s.IdleDisconnectMinutes > 0
                      && now - _connectedAt > TimeSpan.FromMinutes(_s.IdleDisconnectMinutes)
                      && now - _airPodsSoundAt > TimeSpan.FromMinutes(_s.IdleDisconnectMinutes)
@@ -329,38 +365,62 @@ internal sealed class Engine : IDisposable
         finally { Volatile.Write(ref _inTick, 0); }
     }
 
+    private DateTime _linkSeenAt = Clock.UtcNow;
+
     /// <param name="forLock">Taking them back because of "Keep AirPods on this PC": stops if that's turned off meanwhile.</param>
     /// <param name="sure">The AirPods are known to be out and yours, so a failure is worth a notice.</param>
     public void RunConnect(bool auto = false, bool forLock = false, string why = "", bool sure = true)
     {
         if (Interlocked.Exchange(ref _busy, 1) == 1) { Log.Write($"connect ({why}) skipped: already busy"); return; }
         if (why != "") Log.Write($"connecting the AirPods: {why}");
-        _lastAttempt = DateTime.UtcNow;
+        _lastAttempt = Clock.UtcNow;
         _macWants = false;
+        bool fromMac = MacHasThem;
         StateChanged?.Invoke();
-        ThreadPool.QueueUserWorkItem(_ =>
+        Clock.Run(() =>
         {
-            var started = DateTime.UtcNow;
+            var started = Clock.UtcNow;
             try
             {
                 // Ask the Mac to pause and let go first, so Windows doesn't have to fight for them.
-                if (_link?.Send("WANT") == true) { Log.Write("asked the Mac to let go"); Thread.Sleep(400); }
+                if (_link?.Send("WANT") == true) { Log.Write("asked the Mac to let go"); Clock.Sleep(400); }
                 // Stop trying when you turn the lock off, or start playing on the Mac meanwhile (last to play wins).
-                bool KeepGoing() => (!forLock || LockTo == "pc") && !(auto && !forLock && _macWants);
+                // An iPhone call that comes in now goes first.
+                bool KeepGoing() => (!forLock || LockTo == "pc") && !(auto && (_inCall || !forLock && _macWants));
                 // Requests at 0, 10 and 20 s, then 8 s more for a late finish.
                 bool ok = BluetoothAudio.ConnectAndWait(_s.DeviceName, TimeSpan.FromSeconds(24), _s.MakeDefault, KeepGoing);
-                if (ok)
+                if (ok && KeepGoing())
                 {
                     ConnectProblem = "";
                     _failNoticeShown = false;
+                    (_failsInARow, _failRetryAt) = (0, DateTime.MinValue);
                     _maybeRetryAt = DateTime.MinValue;
                     _lastAttempt = DateTime.MinValue;        // it worked: if the Mac takes them and you play here again, no wait
-                    Log.Write($"connected in {(DateTime.UtcNow - started).TotalSeconds:F1} s");
+                    Log.Write($"connected in {(Clock.UtcNow - started).TotalSeconds:F1} s");
                     if (auto && _s.SwitchNotices) Notify?.Invoke($"AirPods switched to this PC{(string.IsNullOrEmpty(LastTriggerApp) ? "" : $" for {LinkText.AppName(LastTriggerApp)}")}.");
                     return;
                 }
-                if (!KeepGoing()) return;   // you changed your mind: no failure notice
-                var now = DateTime.UtcNow;
+                if (!KeepGoing())
+                {
+                    // You changed your mind, or a call came in: no failure notice. What was asked of
+                    // Windows can still come through a moment later, so let go again if it does.
+                    LetGoIfItStillConnects();
+                    return;
+                }
+                var now = Clock.UtcNow;
+                if (auto && !forLock)
+                {
+                    // In their case with someone else's pair nearby, or busy elsewhere: the next sound
+                    // would fail the same way, so wait longer each time. Putting them in starts over.
+                    _failedAt = now;
+                    _failRetryAt = now.AddMinutes(++_failsInARow switch { 1 => 1, 2 => 5, _ => 15 });
+                }
+                if (fromMac && !forLock)
+                {
+                    // Give them back, and don't interrupt the Mac again for what has been playing here since.
+                    _runs.UseAll();
+                    if (_link?.Send("TAKE") == true) Log.Write("couldn't connect them here -> the Mac takes them back");
+                }
                 _lastAttempt = now;                          // the wait before the next try starts now
                 if (forLock) _lockRetryAt = now.AddMinutes(2);
                 if (!sure) _maybeRetryAt = now.AddMinutes(10);
@@ -387,6 +447,23 @@ internal sealed class Engine : IDisposable
         });
     }
 
+    /// <summary>After giving up on a connect: up to 5 s for it to come through anyway.</summary>
+    private void LetGoIfItStillConnects()
+    {
+        for (int i = 0; i < 25; i++)
+        {
+            if (BluetoothAudio.Find(_s.DeviceName)?.IsConnected == true)
+            {
+                Log.Write("connected after all, but they're wanted elsewhere -> letting go");
+                _skipPauseCheckUntil = Clock.UtcNow.AddSeconds(5);
+                BluetoothAudio.Disconnect(_s.DeviceName);
+                SettleAfterRelease();
+                return;
+            }
+            Clock.Sleep(200);
+        }
+    }
+
     private volatile bool _macWants;         // the Mac asked for the AirPods while we were still connecting them
 
     public bool Busy => Volatile.Read(ref _busy) == 1;
@@ -394,20 +471,20 @@ internal sealed class Engine : IDisposable
     /// <summary>Why the last connect you asked for failed, for the Home page (notifications can be hidden). Cleared once connected.</summary>
     public string ConnectProblem { get; private set; } = "";
     private DateTime _connectProblemAt;
-    public string RecentConnectProblem => DateTime.UtcNow - _connectProblemAt < TimeSpan.FromMinutes(2) ? ConnectProblem : "";
+    public string RecentConnectProblem => Clock.UtcNow - _connectProblemAt < TimeSpan.FromMinutes(2) ? ConnectProblem : "";
 
     public void RunDisconnect()
     {
         if (Interlocked.Exchange(ref _busy, 1) == 1) return;
-        _lastAttempt = DateTime.UtcNow;
+        _lastAttempt = Clock.UtcNow;
         StateChanged?.Invoke();
-        ThreadPool.QueueUserWorkItem(_ =>
+        Clock.Run(() =>
         {
             try { BluetoothAudio.Disconnect(_s.DeviceName); }
             catch (Exception ex) { Log.Write($"disconnect error: {ex}"); }
             finally
             {
-                Thread.Sleep(500);
+                Clock.Sleep(500);
                 SettleAfterRelease();
                 _lastEndpointCheck = DateTime.MinValue;
                 Volatile.Write(ref _busy, 0);
@@ -422,11 +499,11 @@ internal sealed class Engine : IDisposable
         if (!Connected || !_link.Connected) return;
         if (LockTo != "off") SetLock("off", "Send to Mac");
         Log.Write("You sent the AirPods to the Mac");
-        _attemptedRun = _soundStart;            // the sound playing now must not pull them back
-        _skipPauseCheckUntil = DateTime.UtcNow + TimeSpan.FromSeconds(5);
-        if (SoundGoesToAirPods) ThreadPool.QueueUserWorkItem(_ => { try { MediaControl.PauseAll(); } catch { } });
+        _runs.UseAll();                         // the sound playing now must not pull them back
+        _skipPauseCheckUntil = Clock.UtcNow + TimeSpan.FromSeconds(5);
+        if (SoundGoesToAirPods) Clock.Run(() => { try { MediaControl.PauseAll(); } catch { } });
         RunDisconnect();
-        Task.Delay(700).ContinueWith(_ => _link.Send("TAKE"));
+        Clock.After(700, () => _link.Send("TAKE"));
     }
 
     /// <summary>The shortcut: send them over when they're here and the Mac is linked; otherwise connect or disconnect.</summary>
@@ -471,7 +548,7 @@ internal sealed class Engine : IDisposable
         _lockRetryAt = DateTime.MinValue;   // act on it at the next tick
         // Sound already playing doesn't move them when the lock changes: turning it off leaves
         // the AirPods where they are until something new starts playing.
-        _attemptedRun = _soundStart;
+        _runs.UseAll();
         Log.Write($"Lock: {(v == "off" ? "off (automatic switching)" : $"AirPods stay on {LockName(v)}")} (set on {from})");
         StateChanged?.Invoke();
     }
@@ -485,8 +562,8 @@ internal sealed class Engine : IDisposable
     /// </summary>
     private HashSet<ushort> MyModels()
     {
-        if (DateTime.UtcNow - _modelsAt < TimeSpan.FromMinutes(2)) return _myModels;
-        _modelsAt = DateTime.UtcNow;
+        if (Clock.UtcNow - _modelsAt < TimeSpan.FromMinutes(2)) return _myModels;
+        _modelsAt = Clock.UtcNow;
         var set = new HashSet<ushort>();
         try
         {
@@ -551,16 +628,20 @@ internal sealed class Engine : IDisposable
     private bool OnCallStart()
     {
         _inCall = true;
-        if (!_s.CallHandoff || !Connected) { _callHandoff = false; return false; }
+        if (!_s.CallHandoff || !Connected || _pcCall != null)
+        {
+            if (Connected && _pcCall != null) Log.Write($"iPhone call, but {_pcCall} is in a call here -> keeping the AirPods");
+            _callHandoff = false; return false;
+        }
         _callHandoff = true;
-        _attemptedRun = _soundStart;  // the paused audio must not pull them back
+        _runs.UseAll();               // the paused audio must not pull them back
         bool pause = SoundGoesToAirPods;
         // Answer the Mac at once; pause and disconnect in the background. If a connect or disconnect
         // is still running, let it finish first (up to 25 s), so the two never overlap and the
         // other one's "done" can't clear the busy flag in the middle of this.
-        ThreadPool.QueueUserWorkItem(_ =>
+        Clock.Run(() =>
         {
-            for (int i = 0; i < 250 && Interlocked.CompareExchange(ref _busy, 1, 0) != 0; i++) Thread.Sleep(100);
+            for (int i = 0; i < 250 && Interlocked.CompareExchange(ref _busy, 1, 0) != 0; i++) Clock.Sleep(100);
             try
             {
                 _callPaused = pause ? MediaControl.PauseAll() : new List<string>();
@@ -580,26 +661,37 @@ internal sealed class Engine : IDisposable
     /// <summary>Call over: take the AirPods back and resume what was playing.</summary>
     private void OnCallEnd()
     {
+        // (The Mac also says this each time it links while there's no call.)
+        if (_inCall) { Log.Write("Mac: iPhone call ended"); _runs.UseAll(); }   // sound around the call isn't "started playing"
         _inCall = false;
         if (!_callHandoff) return;
         _callHandoff = false;
-        _skipPauseCheckUntil = DateTime.UtcNow.AddSeconds(5);
-        _lockRetryAt = DateTime.UtcNow.AddSeconds(30);   // the call-end reconnect below does it
-        ThreadPool.QueueUserWorkItem(_ =>
+        if (MacInCall || _rule.Decide(Clock.UtcNow, _ble.Error == null, MacHasThem, needWorn: false) == Take.No)
+        {
+            Log.Write(MacInCall ? "call over, but the Mac is in another one -> leaving the AirPods there" : "call over, the AirPods are put away -> not taking them back");
+            return;
+        }
+        _skipPauseCheckUntil = Clock.UtcNow.AddSeconds(5);
+        _lockRetryAt = Clock.UtcNow.AddSeconds(30);   // the call-end reconnect below does it
+        Clock.Run(() =>
         {
             // Wait for the call-start work to finish (it normally has long ago).
-            for (int i = 0; i < 50 && Volatile.Read(ref _busy) == 1; i++) Thread.Sleep(100);
+            for (int i = 0; i < 50 && Volatile.Read(ref _busy) == 1; i++) Clock.Sleep(100);
             if (Interlocked.Exchange(ref _busy, 1) == 1) return;
             var apps = _callPaused; _callPaused = new();
+            _macWants = false;
             StateChanged?.Invoke();
             try
             {
-                var started = DateTime.UtcNow;
-                bool ok = BluetoothAudio.ConnectAndWait(_s.DeviceName, TimeSpan.FromSeconds(25), _s.MakeDefault);
-                Log.Write(ok ? $"call over: AirPods back on this PC in {(DateTime.UtcNow - started).TotalSeconds:F1} s" : "call over: couldn't get the AirPods back");
+                var started = Clock.UtcNow;
+                // Not if you play something on the Mac meanwhile, keep them there, or get another call.
+                bool KeepGoing() => !_macWants && !_inCall && LockTo != "mac";
+                bool ok = BluetoothAudio.ConnectAndWait(_s.DeviceName, TimeSpan.FromSeconds(25), _s.MakeDefault, KeepGoing);
+                if (!KeepGoing()) { LetGoIfItStillConnects(); return; }
+                Log.Write(ok ? $"call over: AirPods back on this PC in {(Clock.UtcNow - started).TotalSeconds:F1} s" : "call over: couldn't get the AirPods back");
                 if (ok && apps.Count > 0)
                 {
-                    Thread.Sleep(800);  // let the audio route settle before playing
+                    Clock.Sleep(800);  // let the audio route settle before playing
                     MediaControl.Resume(apps);
                     Log.Write($"call over: resumed {string.Join(", ", apps)}");
                 }
@@ -607,7 +699,7 @@ internal sealed class Engine : IDisposable
             catch (Exception ex) { Log.Write($"call over: {ex.Message}"); }
             finally
             {
-                _lastAttempt = DateTime.UtcNow;
+                _lastAttempt = Clock.UtcNow;
                 _lastEndpointCheck = DateTime.MinValue;
                 Volatile.Write(ref _busy, 0);
                 StateChanged?.Invoke();
@@ -624,11 +716,11 @@ internal sealed class Engine : IDisposable
             : Volatile.Read(ref _busy) == 1 ? "busy connecting or disconnecting" : null;
         if (!Connected) _macWants = true;   // a connect still running here gives way
         if (why != null) { Log.Write($"Mac wants the AirPods -> {why}"); return; }
-        _skipPauseCheckUntil = DateTime.UtcNow.AddSeconds(5);   // we pause here ourselves
-        _attemptedRun = _soundStart;
+        _skipPauseCheckUntil = Clock.UtcNow.AddSeconds(5);   // we pause here ourselves
+        _runs.UseAll();
         bool pause = _s.PauseWhenTakenAway && SoundGoesToAirPods;
-        bool sounding = DateTime.UtcNow - _lastSound < TimeSpan.FromSeconds(1);
-        ThreadPool.QueueUserWorkItem(_ =>
+        bool sounding = Clock.UtcNow - _lastSound < TimeSpan.FromSeconds(1);
+        Clock.Run(() =>
         {
             if (Interlocked.Exchange(ref _busy, 1) == 1) return;
             try
@@ -642,7 +734,7 @@ internal sealed class Engine : IDisposable
             catch (Exception ex) { Log.Write($"release: {ex.Message}"); }
             finally
             {
-                Thread.Sleep(300);
+                Clock.Sleep(300);
                 SettleAfterRelease();
                 _lastEndpointCheck = DateTime.MinValue;
                 Volatile.Write(ref _busy, 0);
@@ -656,7 +748,7 @@ internal sealed class Engine : IDisposable
     /// comes back it looks like sound that just started, and the PC took the AirPods straight back
     /// from the Mac. Sound that starts within 8 s of the disconnect calls returning doesn't count.
     /// </summary>
-    private void SettleAfterRelease() => _settleUntil = DateTime.UtcNow + TimeSpan.FromSeconds(8);
+    private void SettleAfterRelease() => _settleUntil = Clock.UtcNow + TimeSpan.FromSeconds(8);
 
     public string MacLinkStatus => _link.Status;
 

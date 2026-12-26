@@ -80,7 +80,7 @@ internal static class PodBroadcast
             (chargeFlags & 0x4) != 0,
             broadcasterIsLeft ? thisInEar : otherInEar,
             broadcasterIsLeft ? otherInEar : thisInEar,
-            rssi, DateTime.UtcNow, broadcasterIsLeft, BitConverter.ToString(d, 0, Math.Min(d.Length, 10)),
+            rssi, Clock.UtcNow, broadcasterIsLeft, BitConverter.ToString(d, 0, Math.Min(d.Length, 10)),
             (status & 0x04) != 0);
     }
 
@@ -97,6 +97,7 @@ internal static class PodBroadcast
         0x1320 => "AirPods (3rd gen)",
         0x1920 => "AirPods 4",
         0x1B20 => "AirPods 4 (ANC)",
+        0x3020 => "AirPods 5",
         0x0E20 => "AirPods Pro",
         0x1420 => "AirPods Pro 2",
         0x2420 => "AirPods Pro 2 (USB-C)",

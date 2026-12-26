@@ -11,8 +11,13 @@ internal sealed class Settings
     /// <summary>Connect the AirPods automatically when this PC starts playing sound.</summary>
     public bool AutoSwitch { get; set; } = true;
 
-    /// <summary>How long an app must keep playing before switching. Windows system sounds never count.</summary>
+    /// <summary>How long an app with media controls must play before switching. Others need a little
+    /// longer (see SoundRuns); Windows system sounds never count.</summary>
     public double SwitchDelaySeconds { get; set; } = 0.25;
+
+    /// <summary>Learned: these AirPods never say they're in an ear (Automatic Ear Detection is off on the
+    /// iPhone), so out of the case has to do. See SwitchRule.</summary>
+    public bool NoEarDetection { get; set; }
 
     /// <summary>Peak level (0..1) that counts as "playing".</summary>
     public float SoundThreshold { get; set; } = 0.003f;
@@ -90,7 +95,7 @@ internal sealed class Settings
     /// <summary>Ctrl+Alt+A connects / disconnects.</summary>
     public bool Hotkey { get; set; } = true;
 
-    public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SoundBaton");
+    public static string Folder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SoundBaton");
     public static string FilePath => Path.Combine(Folder, "settings.json");
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
@@ -187,41 +192,5 @@ internal sealed class Settings
             Log.Write($"start with Windows: {(value ? "on" : "off")}{(userChoice ? " (you chose)" : "")}");
         }
         catch (Exception ex) { Log.Write($"start with Windows: {ex.Message}"); }
-    }
-}
-
-internal static class Log
-{
-    private static readonly object Lock = new();
-    public static string FilePath => Path.Combine(Settings.Folder, "log.txt");
-
-    /// <summary>The exe's file version, which carries the build number (e.g. 2.7.0.34).</summary>
-    public static string FileVersion
-    {
-        get
-        {
-            try { if (Environment.ProcessPath is { } p && System.Diagnostics.FileVersionInfo.GetVersionInfo(p).FileVersion is { Length: > 0 } v) return v; }
-            catch { }
-            return typeof(Log).Assembly.GetName().Version?.ToString() ?? "?";
-        }
-    }
-
-    public static void Write(string message)
-    {
-        try
-        {
-            lock (Lock)
-            {
-                Directory.CreateDirectory(Settings.Folder);
-                var fi = new FileInfo(FilePath);
-                if (fi.Exists && fi.Length > 512 * 1024) { File.Move(FilePath, FilePath + ".old", true); fi.Refresh(); }
-                // A new log starts with a UTF-8 byte order mark: without it Notepad and other tools read
-                // the file as ANSI and show "’" or "…" as garbage.
-                if (!fi.Exists || fi.Length == 0) File.WriteAllBytes(FilePath, [0xEF, 0xBB, 0xBF]);
-                File.AppendAllText(FilePath, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                    $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}  {message}{Environment.NewLine}"));
-            }
-        }
-        catch { /* logging must never crash the app */ }
     }
 }

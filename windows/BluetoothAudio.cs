@@ -3,18 +3,6 @@ using SoundBaton.Interop;
 
 namespace SoundBaton;
 
-/// <summary>A Windows audio output endpoint that belongs to a Bluetooth headset.</summary>
-internal sealed record BtAudioEndpoint(
-    string EndpointId,   // MMDevice id of the render endpoint
-    string Name,         // e.g. "Headphones (Alex's AirPods Pro)"
-    string DeviceName,   // e.g. "Alex's AirPods Pro"
-    string FilterId,     // KS filter the endpoint is wired to (the Bluetooth driver)
-    bool IsHandsFree,    // true for the low-quality "Hands-Free" (HFP) endpoint
-    bool IsConnected)    // endpoint state == ACTIVE
-{
-    public override string ToString() => $"{Name} [{(IsConnected ? "connected" : "disconnected")}{(IsHandsFree ? ", hands-free" : "")}]";
-}
-
 /// <summary>
 /// Bluetooth audio control through the Core Audio + Kernel Streaming APIs.
 /// Connecting works by asking the Bluetooth audio driver for a "one-shot reconnect"
@@ -22,7 +10,7 @@ internal sealed record BtAudioEndpoint(
 /// Sound settings "Connect" button sends.
 /// All methods create their own COM objects, so they are safe to call from any thread.
 /// </summary>
-internal static class BluetoothAudio
+internal static partial class BluetoothAudio
 {
     private static readonly Guid IID_IDeviceTopology = typeof(IDeviceTopology).GUID;
     private static readonly Guid IID_IKsControl = typeof(IKsControl).GUID;
@@ -61,7 +49,7 @@ internal static class BluetoothAudio
     private static readonly Dictionary<int, string> AirPodsModels = new()
     {
         [0x2002] = "AirPods (1st generation)", [0x200F] = "AirPods (2nd generation)", [0x2013] = "AirPods (3rd generation)",
-        [0x2019] = "AirPods 4", [0x201B] = "AirPods 4 (ANC)",
+        [0x2019] = "AirPods 4", [0x201B] = "AirPods 4 (ANC)", [0x2030] = "AirPods 5",
         [0x200E] = "AirPods Pro", [0x2014] = "AirPods Pro 2", [0x2024] = "AirPods Pro 2 (USB-C)", [0x2027] = "AirPods Pro 3",
         [0x200A] = "AirPods Max", [0x201F] = "AirPods Max (USB-C)",
     };
@@ -338,59 +326,6 @@ internal static class BluetoothAudio
         finally { Marshal.ReleaseComObject(enumerator); }
     }
 
-    private static readonly TimeSpan NudgeEvery = TimeSpan.FromSeconds(10);
-
-    /// <summary>Connects and waits until Windows reports the endpoint active (or the timeout passes).</summary>
-    public static bool ConnectAndWait(string namePattern, TimeSpan timeout, bool makeDefault, Func<bool>? keepGoing = null)
-    {
-        var ep = Find(namePattern);
-        if (ep == null) { Log.Write($"No Bluetooth audio device matches '{namePattern}'"); return false; }
-        if (!ep.IsConnected && !SendToAllParts(ep, true)) return false;
-
-        var deadline = DateTime.UtcNow + timeout;
-        var nextNudge = DateTime.UtcNow + NudgeEvery;
-        while (DateTime.UtcNow < deadline)
-        {
-            if (keepGoing?.Invoke() == false) { Log.Write("connect stopped: no longer wanted"); return false; }
-            var now = Find(namePattern);
-            if (now is { IsConnected: true })
-            {
-                if (makeDefault) SetDefault(now.EndpointId);
-                return true;
-            }
-            // Ask again only if nothing happened for a good while. A new request starts Windows'
-            // attempt over: asking every 3 s kept a connect that needs 4-7 s from ever finishing,
-            // and every switch took 23 s (it only got through once the asking stopped).
-            if (DateTime.UtcNow >= nextNudge && now != null)
-            {
-                nextNudge = DateTime.UtcNow + NudgeEvery;
-                Log.Write("not connected yet -> asking again");
-                SendToAllParts(now, true);
-            }
-            Thread.Sleep(120);
-        }
-        // Windows often finishes a few seconds late: look once more before calling it a failure.
-        var grace = DateTime.UtcNow.AddSeconds(8);
-        while (DateTime.UtcNow < grace && keepGoing?.Invoke() != false)
-        {
-            if (Find(namePattern) is { IsConnected: true } late)
-            {
-                Log.Write("connected (a little late)");
-                if (makeDefault) SetDefault(late.EndpointId);
-                return true;
-            }
-            Thread.Sleep(250);
-        }
-        Log.Write("Connect request sent but the headset did not become active in time");
-        return false;
-    }
-
-    public static bool Disconnect(string namePattern)
-    {
-        var ep = Find(namePattern);
-        return ep != null && SendToAllParts(ep, false);
-    }
-
     public static void SetDefault(string endpointId)
     {
         try
@@ -426,22 +361,22 @@ internal static class BluetoothAudio
     }
 
     /// <summary>
-    /// What is playing on the default output right now: the loudest app (Windows system sounds such as
-    /// notification dings are ignored) and the overall peak. <paramref name="sessionsWork"/> is false
-    /// if per-app metering isn't available, in which case callers should fall back to the overall peak.
-    /// Only listens: nothing about the output is changed.
+    /// What is playing on the default output right now: every app louder than <paramref name="threshold"/>
+    /// (Windows system sounds such as notification dings are left out), and the overall peak.
+    /// SessionsWork is false if per-app metering isn't available, in which case callers fall back to the
+    /// overall peak. Only listens: nothing about the output is changed.
     /// </summary>
     /// <param name="ignored">Apps whose sound doesn't count.</param>
-    public static (float overall, float appPeak, string? app, bool sessionsWork, string outputId) Probe(Func<string, bool> ignored)
+    public static (List<string> Apps, float Overall, bool SessionsWork, string OutputId) Probe(Func<string, bool> ignored, float threshold)
     {
         string outputId = "";
-        float overall = 0, best = 0;
-        string? bestApp = null;
+        float overall = 0;
+        var apps = new List<string>();
         bool sessionsWork = false;
         var enumerator = NewEnumerator();
         try
         {
-            if (enumerator.GetDefaultAudioEndpoint(EDataFlow.eRender, ERole.eMultimedia, out var device) != 0) return (0, 0, null, false, "");
+            if (enumerator.GetDefaultAudioEndpoint(EDataFlow.eRender, ERole.eMultimedia, out var device) != 0) return (apps, 0, false, "");
             try
             {
                 device.GetId(out outputId);
@@ -452,49 +387,78 @@ internal static class BluetoothAudio
                     meter.GetPeakValue(out overall);
                     Marshal.ReleaseComObject(meter);
                 }
-
-                iid = IID_IAudioSessionManager2;
-                if (device.Activate(ref iid, Native.CLSCTX_ALL, IntPtr.Zero, out var smObj) == 0)
+                sessionsWork = ForEachActiveSession(device, (session, pid) =>
                 {
-                    var sm = (IAudioSessionManager2)smObj;
-                    try
-                    {
-                        if (sm.GetSessionEnumerator(out var sessions) == 0)
-                        {
-                            sessionsWork = true;
-                            sessions.GetCount(out int n);
-                            for (int i = 0; i < n; i++)
-                            {
-                                if (sessions.GetSession(i, out var sobj) != 0) continue;
-                                try
-                                {
-                                    if (sobj is not IAudioSessionControl2 ctl) continue;
-                                    if (ctl.IsSystemSoundsSession() == 0) continue;           // notification sounds
-                                    if (ctl.GetState(out int state) != 0 || state != 1) continue; // not active
-                                    if (sobj is not IAudioMeterInformation sm2 || sm2.GetPeakValue(out float p) != 0) continue;
-                                    if (p > best)
-                                    {
-                                        ctl.GetProcessId(out uint pid);
-                                        var name = ProcessName(pid);
-                                        if (ignored(name)) continue;
-                                        best = p;
-                                        bestApp = name;
-                                    }
-                                }
-                                catch { }
-                                finally { Marshal.ReleaseComObject(sobj); }
-                            }
-                            Marshal.ReleaseComObject(sessions);
-                        }
-                    }
-                    finally { Marshal.ReleaseComObject(sm); }
-                }
+                    if (session is not IAudioMeterInformation m || m.GetPeakValue(out float peak) != 0 || peak < threshold) return;
+                    var name = ProcessName(pid);
+                    if (!apps.Contains(name) && !ignored(name)) apps.Add(name);
+                });
             }
             finally { Marshal.ReleaseComObject(device); }
         }
         catch (Exception ex) { Log.Write($"probe: {ex.Message}"); }
         finally { Marshal.ReleaseComObject(enumerator); }
-        return (overall, best, bestApp, sessionsWork, outputId ?? "");
+        return (apps, overall, sessionsWork, outputId ?? "");
+    }
+
+    /// <summary>Calls <paramref name="what"/> for each app session that is running on the device, except
+    /// Windows' own sounds. False if the device doesn't list its sessions.</summary>
+    private static bool ForEachActiveSession(IMMDevice device, Action<object, uint> what)
+    {
+        var iid = IID_IAudioSessionManager2;
+        if (device.Activate(ref iid, Native.CLSCTX_ALL, IntPtr.Zero, out var smObj) != 0) return false;
+        var sm = (IAudioSessionManager2)smObj;
+        try
+        {
+            if (sm.GetSessionEnumerator(out var sessions) != 0) return false;
+            sessions.GetCount(out int n);
+            for (int i = 0; i < n; i++)
+            {
+                if (sessions.GetSession(i, out var sobj) != 0) continue;
+                try
+                {
+                    if (sobj is not IAudioSessionControl2 ctl) continue;
+                    if (ctl.IsSystemSoundsSession() == 0) continue;               // notification sounds
+                    if (ctl.GetState(out int state) != 0 || state != 1) continue; // not running
+                    ctl.GetProcessId(out uint pid);
+                    what(sobj, pid);
+                }
+                catch { }
+                finally { Marshal.ReleaseComObject(sobj); }
+            }
+            Marshal.ReleaseComObject(sessions);
+            return true;
+        }
+        finally { Marshal.ReleaseComObject(sm); }
+    }
+
+    /// <summary>The app that is in a call on the default output: one that plays there and uses a
+    /// microphone at the same time (Teams, Discord, a meeting in the browser). Null if none.
+    /// Something that only listens, like dictation, isn't a call. Nothing is recorded: Windows only
+    /// says which apps have a microphone open.</summary>
+    public static string? CallApp()
+    {
+        var talking = new HashSet<uint>();
+        uint found = 0;
+        var enumerator = NewEnumerator();
+        try
+        {
+            if (enumerator.EnumAudioEndpoints(EDataFlow.eCapture, DeviceState.Active, out var mics) != 0) return null;
+            mics.GetCount(out var count);
+            for (uint i = 0; i < count; i++)
+            {
+                if (mics.Item(i, out var mic) != 0) continue;
+                try { ForEachActiveSession(mic, (_, pid) => talking.Add(pid)); }
+                finally { Marshal.ReleaseComObject(mic); }
+            }
+            Marshal.ReleaseComObject(mics);
+            if (talking.Count == 0 || enumerator.GetDefaultAudioEndpoint(EDataFlow.eRender, ERole.eMultimedia, out var output) != 0) return null;
+            try { ForEachActiveSession(output, (_, pid) => { if (talking.Contains(pid)) found = pid; }); }
+            finally { Marshal.ReleaseComObject(output); }
+        }
+        catch (Exception ex) { Log.Write($"call check: {ex.Message}"); }
+        finally { Marshal.ReleaseComObject(enumerator); }
+        return found == 0 ? null : ProcessName(found);
     }
 
     private static string ProcessName(uint pid)

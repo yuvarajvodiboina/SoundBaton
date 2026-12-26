@@ -1,4 +1,4 @@
-// Tests for the Windows app's link crypto, link text handling and release checks.
+// Tests for the Windows app's link crypto, link text handling, release checks and switching.
 // The expected values in fixtures/link-vectors.json were made with OpenSSL and Python (the sealed
 // messages with a separate CryptoKit script, checked here with Windows' own AES), not with either
 // app, and the Mac tests check the same file: if both pass, the two sides agree.
@@ -133,6 +133,28 @@ Check(ReleaseCheck.Verify(manifest, sig), "signed manifest verifies");
 var tampered = (byte[])manifest.Clone(); tampered[^5] ^= 1;
 Check(!ReleaseCheck.Verify(tampered, sig), "changed manifest refused");
 Check(!ReleaseCheck.Verify(manifest, "not base64!"), "garbage signature refused");
+
+// What the Mac says about itself; an older Mac app leaves the end off.
+var full = PeerState.Parse("STATE 1 50 60 170 1 1".Split(' ')); var older = PeerState.Parse("STATE 1 50 60 -1 1".Split(' '));
+Check(full is { HasAirPods: true, Left: 50, Right: 60, Case: -1, Playing: true, InCall: true }, "STATE from the Mac");
+Check(older is { HasAirPods: true, Playing: true, InCall: false } && !PeerState.Parse("STATE 0 -1 -1 -1".Split(' ')).Playing, "STATE from an older Mac app");
+
+// Everyday situations, through the whole switching engine. ("-v" prints the log of the ones that fail.)
+Settings.Folder = Path.Combine(Path.GetTempPath(), $"soundbaton-tests-{Environment.ProcessId}");
+// "--chaos 2/4" runs only the second quarter of the random rounds, so four can run side by side;
+// "--chaos 2/4/1000" does the same with 1000 rounds.
+if (Array.IndexOf(args, "--chaos") is >= 0 and var c && args.Length > c + 1)
+{
+    (failed, passed) = (0, 0);
+    var share = args[c + 1].Split('/').Select(int.Parse).ToArray();
+    Situations.Chaos(Check, args.Contains("-v"), share[0], share[1], share.Length > 2 ? share[2] : 250);
+}
+else
+{
+    Situations.Run(Check, args.Contains("-v"));
+    if (!args.Contains("--no-chaos")) Situations.Chaos(Check, args.Contains("-v"));
+}
+if (Directory.Exists(Settings.Folder)) Directory.Delete(Settings.Folder, true);
 
 Console.WriteLine($"{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;

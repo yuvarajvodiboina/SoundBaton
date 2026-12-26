@@ -46,8 +46,21 @@ internal static class MediaControl
         return s.Count == 0 || s.Any(IsPlaying);
     }
 
-    /// <summary>True if any app reports it is playing.</summary>
-    public static bool AnyPlaying() => Sessions().Any(IsPlaying);
+    /// <summary>The apps that report they're playing (or just loading the next song).</summary>
+    public static List<string> Playing()
+    {
+        var list = new List<string>();
+        foreach (var s in Sessions())
+        {
+            try
+            {
+                if (s.GetPlaybackInfo()?.PlaybackStatus is GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing
+                    or GlobalSystemMediaTransportControlsSessionPlaybackStatus.Changing) list.Add(s.SourceAppUserModelId);
+            }
+            catch { }
+        }
+        return list;
+    }
 
     /// <summary>Pauses every app that is playing. Returns the apps it paused (to resume them later).</summary>
     public static List<string> PauseAll()

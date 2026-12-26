@@ -30,6 +30,25 @@ internal sealed class SwitchRule
     private DateTime _nearWorn = DateTime.MinValue;
     private DateTime _farWorn = DateTime.MinValue;        // weaker ones: yours across the room, or someone else's
     private DateTime _farOut = DateTime.MinValue;
+    private DateTime _outWhilePlaying = DateTime.MaxValue;
+
+    /// <summary>With Automatic Ear Detection turned off (an iPhone setting) they never say they're in an
+    /// ear. Learned from use: sound went through them here for a while and they only ever said "out".
+    /// Then out of the case counts, until the first time they do say it.</summary>
+    public bool NoEarDetection { get; set; }
+    /// <summary>When yours were last put in (or first heard in your ears).</summary>
+    public DateTime PutInAt { get; private set; } = DateTime.MinValue;
+
+    /// <summary>Something is playing through them on this PC right now.</summary>
+    public void PlayingHere(DateTime now)
+    {
+        lock (_lock)
+        {
+            if (_near is not { Where: Where.Out } n || now - n.At > TimeSpan.FromSeconds(10)) _outWhilePlaying = DateTime.MaxValue;
+            else if (_outWhilePlaying == DateTime.MaxValue) _outWhilePlaying = now;
+            else if (now - _outWhilePlaying > TimeSpan.FromSeconds(30)) NoEarDetection = true;
+        }
+    }
 
     public void Seen(PodStatus st)
     {
@@ -38,8 +57,14 @@ internal sealed class SwitchRule
         {
             if (st.Trusted)
             {
+                if (where == Where.Worn)
+                {
+                    if (st.SeenAt - _nearWorn > TimeSpan.FromSeconds(10)) PutInAt = st.SeenAt;
+                    _nearWorn = st.SeenAt;
+                    _outWhilePlaying = DateTime.MaxValue;
+                    if (st.InEarCount > 0) NoEarDetection = false;
+                }
                 _near = (where, st.SeenAt);
-                if (where == Where.Worn) _nearWorn = st.SeenAt;
             }
             else if (where == Where.Worn) _farWorn = st.SeenAt;
             else if (where == Where.Out) _farOut = st.SeenAt;
@@ -49,10 +74,12 @@ internal sealed class SwitchRule
     /// <param name="bleWorks">This PC can hear the broadcasts at all.</param>
     /// <param name="macHasThem">The linked Mac says they're connected to it: yours, and out of the case.</param>
     /// <param name="needWorn">False for "Keep AirPods on this PC": then out of the case is enough.</param>
-    public Take Decide(DateTime now, bool bleWorks, bool macHasThem, bool needWorn = true)
+    /// <param name="macPlaying">... and is playing through them, so someone is wearing them.</param>
+    public Take Decide(DateTime now, bool bleWorks, bool macHasThem, bool needWorn = true, bool macPlaying = false)
     {
         lock (_lock)
         {
+            if (NoEarDetection || macPlaying) needWorn = false;
             // Two pairs of the same model nearby take turns, so "worn" a moment ago still counts.
             if (now - _nearWorn < TimeSpan.FromSeconds(10)) return Take.Yes;
             if (_near is { } n && now - n.At < Fresh)
